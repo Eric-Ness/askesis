@@ -49,6 +49,8 @@
           <label>Reminders after the first nudge <input type="number" name="reminders" min="0" max="5" required></label>
           <label>Minutes between reminders <input type="number" name="reminder_minutes" min="1" max="120" required></label>
           <label>Timer for other habits (min) <input type="number" name="default_minutes" min="1" max="180" required></label>
+          <label id="timezone-field" hidden>Time zone <input type="text" name="timezone" list="timezones" spellcheck="false"></label>
+          <datalist id="timezones"></datalist>
         </div>
         <div class="form-actions">
           <button type="submit" class="primary">Save</button>

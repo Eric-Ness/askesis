@@ -213,6 +213,14 @@ function renderSettings() {
   form.reminders.value = s.reminders;
   form.reminder_minutes.value = s.reminder_minutes;
   form.default_minutes.value = s.default_minutes;
+  // Only the Cloudflare version has a time zone; the local one uses the PC's clock.
+  if (s.timezone) {
+    $("timezone-field").hidden = false;
+    form.timezone.value = s.timezone;
+    if (!$("timezones").children.length && Intl.supportedValuesOf) {
+      $("timezones").replaceChildren(...Intl.supportedValuesOf("timeZone").map((tz) => el("option", { value: tz })));
+    }
+  }
   $("days-field").replaceChildren(...DAY_NAMES.map((name, i) =>
     el("label", {}, el("input", { type: "checkbox", name: "day", value: i, checked: s.block_days.includes(i) }), name)));
   $("block-field").replaceChildren(...s.block.map((item) =>
@@ -230,6 +238,7 @@ $("settings-form").addEventListener("submit", async (event) => {
     reminders: Number(form.reminders.value),
     reminder_minutes: Number(form.reminder_minutes.value),
     default_minutes: Number(form.default_minutes.value),
+    ...(state.settings.timezone ? { timezone: form.timezone.value.trim() } : {}),
     block_days: [...form.querySelectorAll('input[name="day"]:checked')].map((c) => Number(c.value)),
     block: [...form.querySelectorAll('input[name="block_minutes"]')].map((input) =>
       ({ habit: input.dataset.habit, minutes: Number(input.value) })),

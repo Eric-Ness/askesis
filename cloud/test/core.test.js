@@ -1,0 +1,101 @@
+// Same cases as tests/test_core.py, so the two versions stay in step.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as core from "../src/core.js";
+
+const at = (hhmm, day = "2026-11-30") => core.parseLocal(`${day}T${hhmm}:00`); // 2026-11-30 is a Monday
+const plus = (when, minutes) => new Date(when.getTime() + minutes * 60000);
+
+test("no nudge before the block", () => {
+  assert.deepEqual(core.tick(core.newData(), at("10:29")), []);
+});
+
+test("first nudge at block start, then quiet until a reminder is due", () => {
+  const data = core.newData();
+  assert.deepEqual(core.tick(data, at("10:30")), [{ kind: "nudge", habit: "Work", reminder: 0 }]);
+  assert.deepEqual(core.tick(data, at("10:40")), []);
+});
+
+test("two reminders, then quiet", () => {
+  const data = core.newData();
+  core.tick(data, at("10:30"));
+  assert.equal(core.tick(data, at("10:45"))[0].reminder, 1);
+  assert.equal(core.tick(data, at("11:00"))[0].reminder, 2);
+  assert.deepEqual(core.tick(data, at("11:15")), []);
+  assert.deepEqual(core.tick(data, at("13:00")), []);
+});
+
+test("a finished timer checks off and offers the next habit", () => {
+  const data = core.newData();
+  core.tick(data, at("10:30"));
+  core.startTimer(data, "Work", at("10:32"));
+  assert.deepEqual(core.tick(data, at("10:50")), []);
+  assert.deepEqual(core.tick(data, at("11:02")), [{ kind: "finished", habit: "Work", next: "Academic reading" }]);
+  assert.ok(data.days["2026-11-30"].done.includes("Work"));
+  assert.deepEqual(core.tick(data, at("11:10")), []);
+  assert.deepEqual(core.tick(data, at("11:17")), [{ kind: "nudge", habit: "Academic reading", reminder: 1 }]);
+});
+
+test("the whole block", () => {
+  const data = core.newData();
+  let now = at("10:30");
+  let events;
+  for (const habit of ["Work", "Academic reading", "PhD"]) {
+    core.startTimer(data, habit, now);
+    now = plus(now, 30);
+    events = core.tick(data, now);
+    assert.equal(events[0].habit, habit);
+  }
+  assert.equal(events[0].next, null);
+  assert.deepEqual(core.tick(data, plus(now, 60)), []);
+});
+
+test("skip moves to the next habit", () => {
+  const data = core.newData();
+  core.tick(data, at("10:30"));
+  core.skip(data, "Work", at("10:31"));
+  assert.deepEqual(core.tick(data, at("10:31")), [{ kind: "nudge", habit: "Academic reading", reminder: 0 }]);
+});
+
+test("a habit checked by hand is not nudged", () => {
+  const data = core.newData();
+  core.toggle(data, "2026-11-30", "Work");
+  assert.equal(core.tick(data, at("10:30"))[0].habit, "Academic reading");
+});
+
+test("days setting", () => {
+  const data = core.newData();
+  data.settings.block_days = [0, 1, 2, 3, 4];
+  assert.deepEqual(core.tick(data, at("10:30", "2026-12-05")), []);
+  assert.equal(core.tick(data, at("10:30")).length, 1);
+});
+
+test("no nudges after the cutoff", () => {
+  assert.deepEqual(core.tick(core.newData(), at("17:30")), []);
+});
+
+test("a timer outside the block still checks off", () => {
+  const data = core.newData();
+  core.startTimer(data, "Read", at("20:00"));
+  assert.deepEqual(core.tick(data, at("20:30")), [{ kind: "finished", habit: "Read", next: null }]);
+  assert.ok(data.days["2026-11-30"].done.includes("Read"));
+});
+
+test("bad settings are ignored", () => {
+  const cleaned = core.cleanSettings(core.DEFAULT_SETTINGS, {
+    block_start: "25:00", nudge_until: "18:15", block_days: [0, 9, "x", 6], reminders: 99,
+    block: [{ habit: "PhD", minutes: 45 }, { habit: "Nope", minutes: 5 }], timezone: "Not/AZone",
+  });
+  assert.equal(cleaned.block_start, "10:30");
+  assert.equal(cleaned.nudge_until, "18:15");
+  assert.deepEqual(cleaned.block_days, [0, 6]);
+  assert.equal(cleaned.reminders, 2);
+  assert.deepEqual(cleaned.block, [{ habit: "PhD", minutes: 45 }]);
+  assert.equal(cleaned.timezone, "America/New_York");
+});
+
+test("localNow gives wall-clock time in the chosen zone", () => {
+  const instant = new Date("2026-11-30T15:30:00Z");
+  assert.equal(core.iso(core.localNow("America/New_York", instant)), "2026-11-30T10:30:00");
+  assert.equal(core.iso(core.localNow("Europe/London", instant)), "2026-11-30T15:30:00");
+});

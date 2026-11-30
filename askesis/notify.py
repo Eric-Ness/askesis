@@ -9,7 +9,7 @@ from win11toast import notify
 from .core import minutes_for
 
 APP_ID = "Askesis"
-ICON = Path(__file__).parent / "web" / "icon.png"
+ICON = Path(__file__).parent.parent / "web" / "icon.png"
 
 
 def register_app_id():

@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "askesis",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "askesisapp.com", "custom_domain": true }],
+  // The page is shared with the local version. Every request goes through the
+  // Worker first so the Access check covers the page too.
+  "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "askesis",
+      "database_id": "da6ed787-b4b8-4049-b78d-ede0d11f3dc5",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Check timers and nudges every minute.
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    // From Zero Trust > Settings (team domain) and the Access application's overview (AUD tag).
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  "observability": { "enabled": true }
+}

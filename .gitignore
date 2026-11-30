@@ -1,3 +1,6 @@
-.venv/
-__pycache__/
 *.pyc
+.dev.vars
+.venv/
+.wrangler/
+__pycache__/
+node_modules/

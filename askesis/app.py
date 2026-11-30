@@ -1,5 +1,10 @@
-"""Starts Askesis: the local server, the nudge loop and the tray icon."""
-import socket
+"""Starts Askesis in the tray.
+
+If this PC is connected to the Cloudflare version (python -m askesis.connect),
+the tray app only collects and shows notifications. Otherwise it runs
+everything locally: the server, the tracker data and the nudge loop.
+"""
+import ctypes
 import threading
 import webbrowser
 from datetime import datetime
@@ -7,62 +12,86 @@ from datetime import datetime
 import pystray
 from PIL import Image
 
-from . import core, notify
+from . import cloud, core, notify
 from .server import make_server
 from .store import Store
 
 PORT = 8730
-BASE_URL = f"http://127.0.0.1:{PORT}"
+LOCAL_URL = f"http://127.0.0.1:{PORT}"
 TICK_SECONDS = 5
+CLOUD_POLL_SECONDS = 20
+ERROR_ALREADY_EXISTS = 183
 
 
 def already_running():
-    with socket.socket() as s:
-        return s.connect_ex(("127.0.0.1", PORT)) == 0
+    # A named mutex lives as long as this process, so a second copy can tell.
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\Askesis")
+    return ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS
 
 
-def nudge_loop(store, stop):
+def show_all(events, settings, base_url):
+    for event in events:
+        try:
+            notify.show(event, settings, base_url)
+        except Exception as error:  # a failed notification shouldn't stop the loop
+            print("notification failed:", error)
+
+
+def local_loop(store, stop):
     while not stop.is_set():
         with store.lock:
             events = core.tick(store.data, datetime.now())
             if events:
                 store.save()
             settings = dict(store.data["settings"])
-        for event in events:
-            try:
-                notify.show(event, settings, BASE_URL)
-            except Exception as error:  # a failed notification shouldn't stop the loop
-                print("notification failed:", error)
+        show_all(events, settings, LOCAL_URL)
         stop.wait(TICK_SECONDS)
 
 
+def cloud_loop(config, stop):
+    while not stop.is_set():
+        try:
+            result = cloud.fetch_notifications(config)
+            show_all(result["events"], result["settings"], config["url"])
+        except Exception as error:  # offline or asleep: try again next time
+            print("couldn't reach Askesis:", error)
+        stop.wait(CLOUD_POLL_SECONDS)
+
+
 def main():
+    config = cloud.load_config()
+    url = config["url"] if config else LOCAL_URL
     if already_running():
-        webbrowser.open(BASE_URL)
+        webbrowser.open(url)
         return
 
-    store = Store()
     try:
         notify.register_app_id()
     except OSError as error:
         print("couldn't register notification name:", error)
 
-    server = make_server(store, PORT)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     stop = threading.Event()
-    threading.Thread(target=nudge_loop, args=(store, stop), daemon=True).start()
+    server = None
+    if config:
+        threading.Thread(target=cloud_loop, args=(config, stop), daemon=True).start()
+    else:
+        store = Store()
+        server = make_server(store, PORT)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=local_loop, args=(store, stop), daemon=True).start()
 
     def quit_app(icon):
         stop.set()
-        server.shutdown()
+        if server:
+            server.shutdown()
         icon.stop()
 
     icon = pystray.Icon(
         "askesis",
         Image.open(notify.ICON),
-        "Askesis",
+        "Askesis" if config else "Askesis (local)",
         menu=pystray.Menu(
-            pystray.MenuItem("Open Askesis", lambda: webbrowser.open(BASE_URL), default=True),
+            pystray.MenuItem("Open Askesis", lambda: webbrowser.open(url), default=True),
             pystray.MenuItem("Quit", quit_app),
         ),
     )

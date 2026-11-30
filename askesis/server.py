@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import core
 
-WEB = Path(__file__).parent / "web"
+WEB = Path(__file__).parent.parent / "web"
 
 
 def make_server(store, port):
