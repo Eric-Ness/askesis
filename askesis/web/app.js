@@ -1,0 +1,250 @@
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+let state = null;
+let clockOffset = 0; // server time minus browser time, in ms
+let weekOffset = 0;
+let chimed = null;
+
+const $ = (id) => document.getElementById(id);
+
+function dateKey(d) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function serverNow() {
+  return new Date(Date.now() + clockOffset);
+}
+
+function mondayOf(d) {
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return monday;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== false && value != null) node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.filter((c) => c != null));
+  return node;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined
+    ? { cache: "no-store" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  load(await res.json());
+}
+
+function load(next) {
+  state = next;
+  clockOffset = new Date(state.now).getTime() - Date.now();
+  render();
+}
+
+function minutesFor(habit) {
+  const item = state.settings.block.find((b) => b.habit === habit);
+  return item ? item.minutes : state.settings.default_minutes;
+}
+
+function dayRecord(key) {
+  return state.days[key] || { done: [], skipped: [] };
+}
+
+function render() {
+  const now = serverNow();
+  $("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  renderNow(now);
+  renderGrid(now);
+  renderSettings();
+}
+
+function renderNow(now) {
+  const panel = $("now");
+  panel.replaceChildren();
+  const { settings, timer } = state;
+
+  if (timer) {
+    panel.append(
+      el("p", { class: "label" }, "Focus"),
+      el("p", { class: "habit" }, timer.habit),
+      el("div", { class: "clock", id: "clock" }),
+      el("div", { class: "bar" }, el("span", { id: "bar" })),
+      el("p", { class: "sub" }, "When the timer ends, it's checked off."),
+      el("div", { class: "actions" },
+        el("button", { type: "button", class: "quiet", onclick: () => api("/api/timer/stop", {}) }, "Stop timer")),
+    );
+    updateClock();
+    return;
+  }
+
+  const blockDay = settings.block_days.includes((now.getDay() + 6) % 7);
+  const today = dayRecord(dateKey(now));
+  const steps = settings.block.map((item, i) => {
+    const done = today.done.includes(item.habit);
+    const skipped = today.skipped.includes(item.habit);
+    return `${i ? " → " : ""}${item.habit}${done ? " ✓" : skipped ? " (skipped)" : ""}`;
+  }).join("");
+
+  if (!blockDay) {
+    panel.append(
+      el("p", { class: "label" }, "Today"),
+      el("p", { class: "habit" }, "No block today"),
+      el("p", { class: "sub" }, "Start a timer from any habit below if you want one."),
+    );
+    return;
+  }
+
+  if (!state.next) {
+    panel.append(
+      el("p", { class: "label" }, "Today's block"),
+      el("p", { class: "habit" }, "Block finished"),
+      el("p", { class: "sub" }, steps),
+    );
+    return;
+  }
+
+  const [h, m] = settings.block_start.split(":").map(Number);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+  const minutes = minutesFor(state.next);
+  panel.append(
+    el("p", { class: "label" }, now < start ? `Block starts at ${settings.block_start}` : "Up next"),
+    el("p", { class: "habit" }, state.next),
+    el("p", { class: "sub" }, steps),
+    el("div", { class: "actions" },
+      el("button", { type: "button", class: "primary", onclick: () => api("/api/timer/start", { habit: state.next }) },
+        `Start ${minutes} min`),
+      el("button", { type: "button", onclick: () => api("/api/skip", { habit: state.next }) }, "Skip today")),
+  );
+}
+
+function updateClock() {
+  const timer = state && state.timer;
+  const clock = $("clock");
+  if (!timer || !clock) return;
+  const ends = new Date(timer.ends).getTime();
+  const total = timer.minutes * 60000;
+  const left = Math.max(0, ends - serverNow().getTime());
+  const mins = Math.floor(left / 60000);
+  const secs = Math.floor((left % 60000) / 1000);
+  clock.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
+  $("bar").style.width = `${100 - (left / total) * 100}%`;
+  document.title = `${clock.textContent} · ${timer.habit}`;
+  if (left === 0 && chimed !== timer.ends) {
+    chimed = timer.ends;
+    chime();
+    setTimeout(() => api("/api/state"), 6000);
+  }
+}
+
+function chime() {
+  try {
+    const ctx = new AudioContext();
+    [660, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.25 + 0.6);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.25);
+      osc.stop(ctx.currentTime + i * 0.25 + 0.6);
+    });
+  } catch {
+    // Sound is a bonus; the notification still arrives.
+  }
+}
+
+function renderGrid(now) {
+  const monday = mondayOf(now);
+  monday.setDate(monday.getDate() + weekOffset * 7);
+  const days = DAY_NAMES.map((_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+  const todayKey = dateKey(now);
+  const blockHabits = new Set(state.settings.block.map((b) => b.habit));
+
+  const sunday = days[6];
+  $("week-label").textContent = weekOffset === 0 ? "This week"
+    : `${monday.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to ${sunday.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+
+  const head = el("tr", {}, el("th", { scope: "col" }, ""),
+    ...days.map((d, i) => el("th", { scope: "col", class: dateKey(d) === todayKey ? "today-col" : "" },
+      DAY_NAMES[i], el("span", { class: "date" }, String(d.getDate())))));
+
+  const rows = state.habits.map((habit) => el("tr", {},
+    el("th", { scope: "row" },
+      el("div", { class: "row-head" },
+        el("span", {}, habit, blockHabits.has(habit) ? el("span", { class: "block-tag", title: "In your focus block" }, "●") : null),
+        el("button", {
+          type: "button", class: "play", title: `Start a ${minutesFor(habit)}-minute timer`,
+          "aria-label": `Start ${habit} timer`, onclick: () => api("/api/timer/start", { habit }),
+        }, `▶ ${minutesFor(habit)}`))),
+    ...days.map((d) => {
+      const key = dateKey(d);
+      const record = dayRecord(key);
+      const done = record.done.includes(habit);
+      const skipped = !done && record.skipped.includes(habit);
+      return el("td", { class: key === todayKey ? "today-col" : "" },
+        el("button", {
+          type: "button", class: `cell${skipped ? " skipped" : ""}`,
+          "aria-pressed": done ? "true" : "false",
+          "aria-label": `${habit}, ${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`,
+          onclick: () => api("/api/toggle", { habit, date: key }),
+        }, done ? "✕" : skipped ? "skip" : ""));
+    })));
+
+  $("grid").replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
+}
+
+function renderSettings() {
+  const form = $("settings-form");
+  if (form.contains(document.activeElement) || form.dataset.filled) return;
+  const s = state.settings;
+  form.block_start.value = s.block_start;
+  form.nudge_until.value = s.nudge_until;
+  form.reminders.value = s.reminders;
+  form.reminder_minutes.value = s.reminder_minutes;
+  form.default_minutes.value = s.default_minutes;
+  $("days-field").replaceChildren(...DAY_NAMES.map((name, i) =>
+    el("label", {}, el("input", { type: "checkbox", name: "day", value: i, checked: s.block_days.includes(i) }), name)));
+  $("block-field").replaceChildren(...s.block.map((item) =>
+    el("label", {}, el("span", {}, item.habit),
+      el("input", { type: "number", name: "block_minutes", "data-habit": item.habit, min: 1, max: 180, value: item.minutes, required: true }))));
+  form.dataset.filled = "1";
+}
+
+$("settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  await api("/api/settings", {
+    block_start: form.block_start.value,
+    nudge_until: form.nudge_until.value,
+    reminders: Number(form.reminders.value),
+    reminder_minutes: Number(form.reminder_minutes.value),
+    default_minutes: Number(form.default_minutes.value),
+    block_days: [...form.querySelectorAll('input[name="day"]:checked')].map((c) => Number(c.value)),
+    block: [...form.querySelectorAll('input[name="block_minutes"]')].map((input) =>
+      ({ habit: input.dataset.habit, minutes: Number(input.value) })),
+  });
+  delete form.dataset.filled;
+  renderSettings();
+  $("saved").hidden = false;
+  setTimeout(() => { $("saved").hidden = true; }, 2000);
+});
+
+$("prev-week").addEventListener("click", () => { weekOffset -= 1; render(); });
+$("next-week").addEventListener("click", () => { weekOffset += 1; render(); });
+$("this-week").addEventListener("click", () => { weekOffset = 0; render(); });
+
+setInterval(updateClock, 1000);
+setInterval(() => api("/api/state").catch(() => {}), 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) api("/api/state").catch(() => {}); });
+api("/api/state");

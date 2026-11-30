@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Askesis</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <h1>Askesis</h1>
+      <p class="today" id="today"></p>
+    </header>
+
+    <section class="now" id="now" aria-live="polite"></section>
+
+    <section class="week">
+      <div class="week-head">
+        <h2 id="week-label">This week</h2>
+        <div class="week-nav">
+          <button type="button" id="prev-week" aria-label="Previous week">‹</button>
+          <button type="button" id="this-week">Today</button>
+          <button type="button" id="next-week" aria-label="Next week">›</button>
+        </div>
+      </div>
+      <div class="grid-wrap">
+        <table class="grid" id="grid"></table>
+      </div>
+    </section>
+
+    <details class="settings">
+      <summary>Block settings</summary>
+      <form id="settings-form">
+        <div class="field-row">
+          <label>Block starts <input type="time" name="block_start" required></label>
+          <label>No nudges after <input type="time" name="nudge_until" required></label>
+        </div>
+        <fieldset>
+          <legend>Days</legend>
+          <div class="days" id="days-field"></div>
+        </fieldset>
+        <fieldset>
+          <legend>In the block, in order</legend>
+          <div class="block-items" id="block-field"></div>
+        </fieldset>
+        <div class="field-row">
+          <label>Reminders after the first nudge <input type="number" name="reminders" min="0" max="5" required></label>
+          <label>Minutes between reminders <input type="number" name="reminder_minutes" min="1" max="120" required></label>
+          <label>Timer for other habits (min) <input type="number" name="default_minutes" min="1" max="180" required></label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="primary">Save</button>
+          <span class="saved" id="saved" hidden>Saved</span>
+        </div>
+        <p class="hint">Blocking is Freedom's job. Set a recurring Freedom session for the same days and times, with Locked Mode on.</p>
+      </form>
+    </details>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+import unittest
+from datetime import datetime, timedelta
+
+from askesis import core
+
+MONDAY = datetime(2026, 11, 30)
+
+
+def at(hhmm, day=MONDAY):
+    hour, minute = map(int, hhmm.split(":"))
+    return day.replace(hour=hour, minute=minute)
+
+
+class NudgeTests(unittest.TestCase):
+    def setUp(self):
+        self.data = core.new_data()
+
+    def test_no_nudge_before_block(self):
+        self.assertEqual(core.tick(self.data, at("10:29")), [])
+
+    def test_first_nudge_at_block_start(self):
+        events = core.tick(self.data, at("10:30"))
+        self.assertEqual(events, [{"kind": "nudge", "habit": "Work", "reminder": 0}])
+        # Nothing more until the reminder is due.
+        self.assertEqual(core.tick(self.data, at("10:40")), [])
+
+    def test_two_reminders_then_quiet(self):
+        core.tick(self.data, at("10:30"))
+        self.assertEqual(core.tick(self.data, at("10:45"))[0]["reminder"], 1)
+        self.assertEqual(core.tick(self.data, at("11:00"))[0]["reminder"], 2)
+        self.assertEqual(core.tick(self.data, at("11:15")), [])
+        self.assertEqual(core.tick(self.data, at("13:00")), [])
+
+    def test_timer_finishing_checks_off_and_offers_next(self):
+        core.tick(self.data, at("10:30"))
+        core.start_timer(self.data, "Work", at("10:32"))
+        self.assertEqual(core.tick(self.data, at("10:50")), [])
+        events = core.tick(self.data, at("11:02"))
+        self.assertEqual(events, [{"kind": "finished", "habit": "Work", "next": "Academic reading"}])
+        self.assertIn("Work", self.data["days"]["2026-11-30"]["done"])
+        # The finished notification counts as the first nudge, so the next one is a reminder 15 minutes later.
+        self.assertEqual(core.tick(self.data, at("11:10")), [])
+        self.assertEqual(core.tick(self.data, at("11:17")), [{"kind": "nudge", "habit": "Academic reading", "reminder": 1}])
+
+    def test_whole_block(self):
+        now = at("10:30")
+        for habit in ("Work", "Academic reading", "PhD"):
+            core.start_timer(self.data, habit, now)
+            now += timedelta(minutes=30)
+            events = core.tick(self.data, now)
+            self.assertEqual(events[0]["habit"], habit)
+        self.assertIsNone(events[0]["next"])
+        self.assertEqual(core.tick(self.data, now + timedelta(hours=1)), [])
+
+    def test_skip_moves_to_next_habit(self):
+        core.tick(self.data, at("10:30"))
+        core.skip(self.data, "Work", at("10:31"))
+        self.assertEqual(core.tick(self.data, at("10:31")), [{"kind": "nudge", "habit": "Academic reading", "reminder": 0}])
+
+    def test_habit_checked_by_hand_is_not_nudged(self):
+        core.toggle(self.data, "2026-11-30", "Work")
+        self.assertEqual(core.tick(self.data, at("10:30"))[0]["habit"], "Academic reading")
+
+    def test_days_setting(self):
+        self.data["settings"]["block_days"] = [0, 1, 2, 3, 4]
+        saturday = MONDAY + timedelta(days=5)
+        self.assertEqual(core.tick(self.data, at("10:30", saturday)), [])
+        self.assertEqual(len(core.tick(self.data, at("10:30"))), 1)
+
+    def test_no_nudges_after_cutoff(self):
+        self.assertEqual(core.tick(self.data, at("17:30")), [])
+
+    def test_timer_outside_block_still_checks_off(self):
+        core.start_timer(self.data, "Read", at("20:00"))
+        events = core.tick(self.data, at("20:30"))
+        self.assertEqual(events, [{"kind": "finished", "habit": "Read", "next": None}])
+        self.assertIn("Read", self.data["days"]["2026-11-30"]["done"])
+
+
+class SettingsTests(unittest.TestCase):
+    def test_bad_values_are_ignored(self):
+        current = dict(core.DEFAULT_SETTINGS)
+        cleaned = core.clean_settings(current, {
+            "block_start": "25:00", "nudge_until": "18:15", "block_days": [0, 9, "x", 6],
+            "reminders": 99, "block": [{"habit": "PhD", "minutes": 45}, {"habit": "Nope", "minutes": 5}],
+        })
+        self.assertEqual(cleaned["block_start"], "10:30")
+        self.assertEqual(cleaned["nudge_until"], "18:15")
+        self.assertEqual(cleaned["block_days"], [0, 6])
+        self.assertEqual(cleaned["reminders"], 2)
+        self.assertEqual(cleaned["block"], [{"habit": "PhD", "minutes": 45}])
+
+
+if __name__ == "__main__":
+    unittest.main()
