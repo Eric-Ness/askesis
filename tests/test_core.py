@@ -77,7 +77,32 @@ class NudgeTests(unittest.TestCase):
         self.assertIn("Read", self.data["days"]["2026-11-30"]["done"])
 
 
+class CustomBlockTests(unittest.TestCase):
+    def test_nudges_follow_the_new_order_and_lengths(self):
+        data = core.new_data()
+        data["settings"] = core.clean_settings(data["settings"], {"block": [
+            {"habit": "PhD", "minutes": 10},
+            {"habit": "Read", "minutes": 20},
+            {"habit": "Work", "minutes": 45},
+        ]})
+        self.assertEqual(core.tick(data, at("10:30"))[0]["habit"], "PhD")
+        self.assertEqual(core.start_timer(data, "PhD", at("10:31"))["minutes"], 10)
+        self.assertEqual(core.tick(data, at("10:41"))[0]["next"], "Read")
+        self.assertEqual(core.start_timer(data, "Read", at("10:42"))["minutes"], 20)
+
+
 class SettingsTests(unittest.TestCase):
+    def test_duplicate_habits_in_block_are_dropped(self):
+        cleaned = core.clean_settings(core.DEFAULT_SETTINGS, {"block": [
+            {"habit": "Read", "minutes": 10}, {"habit": "Read", "minutes": 40}, {"habit": "PhD", "minutes": 25},
+        ]})
+        self.assertEqual(cleaned["block"], [{"habit": "Read", "minutes": 10}, {"habit": "PhD", "minutes": 25}])
+
+    def test_empty_block_is_allowed(self):
+        data = core.new_data()
+        data["settings"] = core.clean_settings(data["settings"], {"block": []})
+        self.assertEqual(core.tick(data, at("10:30")), [])
+
     def test_bad_values_are_ignored(self):
         current = dict(core.DEFAULT_SETTINGS)
         cleaned = core.clean_settings(current, {

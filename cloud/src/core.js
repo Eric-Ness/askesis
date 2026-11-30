@@ -180,6 +180,8 @@ export function cleanSettings(current, incoming) {
   if (Array.isArray(incoming.block)) {
     settings.block = incoming.block
       .filter((item) => item && HABITS.includes(item.habit) && isInt(item.minutes, 1, 180))
+      // Each habit can appear once; nudges and timers look habits up by name.
+      .filter((item, i, all) => all.findIndex((other) => other?.habit === item.habit) === i)
       .map(({ habit, minutes }) => ({ habit, minutes }));
   }
   if (typeof incoming.timezone === "string") {

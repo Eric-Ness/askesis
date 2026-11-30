@@ -223,11 +223,94 @@ function renderSettings() {
   }
   $("days-field").replaceChildren(...DAY_NAMES.map((name, i) =>
     el("label", {}, el("input", { type: "checkbox", name: "day", value: i, checked: s.block_days.includes(i) }), name)));
-  $("block-field").replaceChildren(...s.block.map((item) =>
-    el("label", {}, el("span", {}, item.habit),
-      el("input", { type: "number", name: "block_minutes", "data-habit": item.habit, min: 1, max: 180, value: item.minutes, required: true }))));
+  draftBlock = s.block.map((item) => ({ ...item }));
+  renderBlockEditor();
   form.dataset.filled = "1";
 }
+
+// The block being edited. It's only saved when the form is.
+let draftBlock = [];
+
+const clockText = (minutes) =>
+  `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+function blockTimes() {
+  const [h, m] = ($("settings-form").block_start.value || state.settings.block_start).split(":").map(Number);
+  let at = h * 60 + m;
+  const slots = draftBlock.map((item) => {
+    const from = at;
+    at += item.minutes || 0;
+    return `${clockText(from)} to ${clockText(at)}`;
+  });
+  return { slots, end: clockText(at) };
+}
+
+function updateBlockTimes() {
+  const { slots, end } = blockTimes();
+  $("block-field").querySelectorAll(".block-time").forEach((node, i) => { node.textContent = slots[i]; });
+  const summary = $("block-end");
+  if (summary) summary.textContent = draftBlock.length ? `The block ends at ${end}.` : "No habits in the block, so no nudges.";
+}
+
+function moveBlockItem(index, step) {
+  const [item] = draftBlock.splice(index, 1);
+  draftBlock.splice(index + step, 0, item);
+  renderBlockEditor();
+  // Keep focus on the same arrow so the item can be moved again with the keyboard.
+  const target = $("block-field").querySelector(`[data-move="${index + step}:${step}"]`);
+  (target && !target.disabled ? target : $("block-field").querySelector(`[data-row="${index + step}"] input`))?.focus();
+}
+
+function renderBlockEditor() {
+  const { slots } = blockTimes();
+  const rows = draftBlock.map((item, i) => el("li", { class: "block-row", "data-row": i },
+    el("span", { class: "block-order" }, String(i + 1)),
+    el("span", { class: "block-habit" }, item.habit),
+    el("span", { class: "block-time" }, slots[i]),
+    el("label", { class: "block-minutes" },
+      el("input", {
+        type: "number", min: 1, max: 180, value: item.minutes, required: true, "aria-label": `${item.habit} minutes`,
+        oninput: (event) => { item.minutes = Number(event.target.value); updateBlockTimes(); },
+      }),
+      "min"),
+    el("div", { class: "block-actions" },
+      el("button", {
+        type: "button", class: "icon", "data-move": `${i}:-1`, disabled: i === 0,
+        "aria-label": `Move ${item.habit} earlier`, onclick: () => moveBlockItem(i, -1),
+      }, "↑"),
+      el("button", {
+        type: "button", class: "icon", "data-move": `${i}:1`, disabled: i === draftBlock.length - 1,
+        "aria-label": `Move ${item.habit} later`, onclick: () => moveBlockItem(i, 1),
+      }, "↓"),
+      el("button", {
+        type: "button", class: "icon remove", "aria-label": `Remove ${item.habit} from the block`,
+        onclick: () => { draftBlock.splice(i, 1); renderBlockEditor(); $("add-habit")?.focus(); },
+      }, "✕"))));
+
+  const available = state.habits.filter((habit) => !draftBlock.some((item) => item.habit === habit));
+  const adder = available.length ? el("div", { class: "block-add" },
+    el("select", { id: "add-habit", "aria-label": "Habit to add" }, ...available.map((habit) => el("option", { value: habit }, habit))),
+    el("input", { type: "number", id: "add-minutes", min: 1, max: 180, value: state.settings.default_minutes, "aria-label": "Minutes for the added habit" }),
+    el("span", { class: "unit" }, "min"),
+    el("button", {
+      type: "button",
+      onclick: () => {
+        const minutes = Number($("add-minutes").value);
+        draftBlock.push({ habit: $("add-habit").value, minutes: minutes >= 1 && minutes <= 180 ? minutes : state.settings.default_minutes });
+        renderBlockEditor();
+        $("add-habit")?.focus();
+      },
+    }, "Add to block")) : null;
+
+  $("block-field").replaceChildren(
+    el("ol", { class: "block-list" }, ...rows),
+    el("p", { class: "hint", id: "block-end" }),
+    adder,
+  );
+  updateBlockTimes();
+}
+
+$("settings-form").block_start.addEventListener("input", updateBlockTimes);
 
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -240,8 +323,7 @@ $("settings-form").addEventListener("submit", async (event) => {
     default_minutes: Number(form.default_minutes.value),
     ...(state.settings.timezone ? { timezone: form.timezone.value.trim() } : {}),
     block_days: [...form.querySelectorAll('input[name="day"]:checked')].map((c) => Number(c.value)),
-    block: [...form.querySelectorAll('input[name="block_minutes"]')].map((input) =>
-      ({ habit: input.dataset.habit, minutes: Number(input.value) })),
+    block: draftBlock.map(({ habit, minutes }) => ({ habit, minutes })),
   });
   delete form.dataset.filled;
   renderSettings();

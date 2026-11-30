@@ -46,6 +46,8 @@ button, input { font: inherit; color: inherit; }
   display: grid;
   gap: 24px;
 }
+/* Let wide children (the habit grid) scroll inside their box instead of widening the page. */
+.page > * { min-width: 0; }
 
 .masthead h1 {
   margin: 0;
@@ -150,8 +152,8 @@ button.quiet:hover { color: var(--danger); }
 .settings summary { cursor: pointer; font-weight: 600; }
 .settings form { display: grid; gap: 16px; margin-top: 16px; }
 .field-row { display: flex; flex-wrap: wrap; gap: 16px; }
-.field-row label, .block-items label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); }
-input[type="time"], input[type="number"] {
+.field-row label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); }
+input[type="time"], input[type="number"], input[type="text"] {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 10px;
@@ -165,8 +167,38 @@ legend { font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
   display: flex; align-items: center; gap: 6px;
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer;
 }
-.block-items { display: flex; flex-wrap: wrap; gap: 16px; }
-.block-items label span { color: var(--ink); font-weight: 500; }
+/* Block editor: one row per habit, in the order they're nudged. */
+.block-editor { display: grid; gap: 10px; }
+.block-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.block-list:empty { display: none; }
+.block-row {
+  display: grid;
+  grid-template-columns: 28px minmax(120px, 1fr) auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.block-row:last-child { border-bottom: 0; }
+.block-order { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.block-habit { font-weight: 500; }
+.block-time { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.block-minutes { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.9rem; }
+.block-minutes input, .block-add input[type="number"] { min-width: 0; width: 72px; }
+.block-actions { display: flex; gap: 4px; }
+button.icon { padding: 4px 10px; line-height: 1.2; }
+button.icon:disabled { opacity: 0.35; cursor: default; border-color: var(--line); }
+button.icon.remove:hover { color: var(--danger); border-color: var(--danger); }
+.block-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.block-add select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--paper);
+  font: inherit;
+  color: inherit;
+}
+.block-add .unit { color: var(--muted); font-size: 0.9rem; }
 .form-actions { display: flex; align-items: center; gap: 12px; }
 .saved { color: var(--muted); }
 .hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
@@ -174,4 +206,14 @@ legend { font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
 @media (max-width: 600px) {
   .page { padding-top: 20px; }
   .now .clock { font-size: 2.6rem; }
+  .block-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas: "order habit minutes" ". time actions";
+    row-gap: 6px;
+  }
+  .block-order { grid-area: order; }
+  .block-habit { grid-area: habit; }
+  .block-minutes { grid-area: minutes; }
+  .block-time { grid-area: time; }
+  .block-actions { grid-area: actions; justify-content: flex-end; }
 }

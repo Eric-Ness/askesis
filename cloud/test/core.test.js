@@ -81,6 +81,30 @@ test("a timer outside the block still checks off", () => {
   assert.ok(data.days["2026-11-30"].done.includes("Read"));
 });
 
+test("nudges follow a rearranged block with its own lengths", () => {
+  const data = core.newData();
+  data.settings = core.cleanSettings(data.settings, {
+    block: [{ habit: "PhD", minutes: 10 }, { habit: "Read", minutes: 20 }, { habit: "Work", minutes: 45 }],
+  });
+  assert.equal(core.tick(data, at("10:30"))[0].habit, "PhD");
+  assert.equal(core.startTimer(data, "PhD", at("10:31")).minutes, 10);
+  assert.equal(core.tick(data, at("10:41"))[0].next, "Read");
+  assert.equal(core.startTimer(data, "Read", at("10:42")).minutes, 20);
+});
+
+test("duplicate habits in the block are dropped", () => {
+  const cleaned = core.cleanSettings(core.DEFAULT_SETTINGS, {
+    block: [{ habit: "Read", minutes: 10 }, { habit: "Read", minutes: 40 }, { habit: "PhD", minutes: 25 }],
+  });
+  assert.deepEqual(cleaned.block, [{ habit: "Read", minutes: 10 }, { habit: "PhD", minutes: 25 }]);
+});
+
+test("an empty block is allowed and sends no nudges", () => {
+  const data = core.newData();
+  data.settings = core.cleanSettings(data.settings, { block: [] });
+  assert.deepEqual(core.tick(data, at("10:30")), []);
+});
+
 test("bad settings are ignored", () => {
   const cleaned = core.cleanSettings(core.DEFAULT_SETTINGS, {
     block_start: "25:00", nudge_until: "18:15", block_days: [0, 9, "x", 6], reminders: 99,

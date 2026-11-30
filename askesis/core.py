@@ -184,12 +184,15 @@ def clean_settings(current, incoming):
             settings[key] = value
     block = incoming.get("block")
     if isinstance(block, list):
-        settings["block"] = [
-            {"habit": item["habit"], "minutes": item["minutes"]}
-            for item in block
-            if isinstance(item, dict)
-            and item.get("habit") in HABITS
-            and isinstance(item.get("minutes"), int)
-            and 1 <= item["minutes"] <= 180
-        ]
+        settings["block"] = []
+        for item in block:
+            valid = (
+                isinstance(item, dict)
+                and item.get("habit") in HABITS
+                and isinstance(item.get("minutes"), int)
+                and 1 <= item["minutes"] <= 180
+            )
+            # Each habit can appear once; nudges and timers look habits up by name.
+            if valid and all(kept["habit"] != item["habit"] for kept in settings["block"]):
+                settings["block"].append({"habit": item["habit"], "minutes": item["minutes"]})
     return settings
