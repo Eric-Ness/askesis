@@ -18,7 +18,7 @@ Blocking distractions is left to [Freedom](https://freedom.to). Set up a recurri
 
 There are two ways to run it. Both use the same page in `web/`.
 
-- **Cloudflare (main).** The tracker lives at https://askesisapp.com, so it works from your phone too. A Worker in `cloud/` serves the page and API, keeps your data in a D1 database and checks timers and nudges every minute. Cloudflare Access handles sign-in. The Windows tray app collects notifications from it every 20 seconds and shows them.
+- **Cloudflare (main).** The tracker lives at https://akesisapp.com, so it works from your phone too. A Worker in `cloud/` serves the page and API, keeps your data in a D1 database and checks timers and nudges every minute. Cloudflare Access handles sign-in. The Windows tray app collects notifications from it every 20 seconds and shows them.
 - **Local.** If the tray app isn't connected to Cloudflare, it runs everything itself: the page at http://127.0.0.1:8730, the nudge rules and the data in `%APPDATA%\Askesis\data.json`.
 
 The nudge rules exist twice, in `askesis/core.py` and `cloud/src/core.js`. The tests in `tests/` and `cloud/test/` cover the same cases, so change both together.
@@ -59,7 +59,7 @@ npx wrangler deploy
 
 The Worker refuses every request until Access is set up. In the Cloudflare dashboard, under Zero Trust:
 
-1. **Access > Applications > Add an application > Self-hosted.** Use the domain `askesisapp.com`. Add a policy that allows your email address. Add a second policy with the action **Service Auth** that includes the service token from step 2.
+1. **Access > Applications > Add an application > Self-hosted.** Use the domain `akesisapp.com`. Add a policy that allows your email address. Add a second policy with the action **Service Auth** that includes the service token from step 2.
 2. **Access > Service auth > Create service token.** Name it "Askesis tray". Copy the client ID and secret for `askesis.connect`.
 3. Put your team domain (for example `https://yourteam.cloudflareaccess.com`) and the application's **AUD tag** into `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `cloud/wrangler.jsonc`, then deploy again.
 

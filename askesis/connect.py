@@ -7,7 +7,7 @@ from . import cloud
 def main():
     print("Connect Askesis on this PC to the Cloudflare version.")
     print("You need the service token from Zero Trust > Access > Service auth.\n")
-    url = input("Address [https://askesisapp.com]: ").strip() or "https://askesisapp.com"
+    url = input("Address [https://akesisapp.com]: ").strip() or "https://akesisapp.com"
     client_id = input("Client ID: ").strip()
     client_secret = getpass("Client secret (hidden): ").strip()
     if not client_id or not client_secret:
