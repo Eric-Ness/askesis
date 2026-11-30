@@ -2,17 +2,33 @@
 
 Askesis is the Stoics' word for daily practice. This app is a habit tracker that also tells you when it's time to start.
 
-Every day at 10:30 it nudges you through a focus block:
+Every day at 10:30 it nudges you through a focus block. Out of the box the block is:
 
 1. Work, 30 minutes
 2. Academic reading, 30 minutes
 3. PhD, 30 minutes
 
+You can reorder it, change each habit's minutes, and add or remove habits under **Daily block** on the tracker page.
+
 Each nudge is a Windows notification with a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
 
 The tracker page has your eleven habits in a weekly grid, like the paper sheet. Click a cell to check it off. Any habit can be timed with its ▶ button.
 
-Blocking distractions is left to [Freedom](https://freedom.to). Set up a recurring Freedom session for the same days and times as the block, with Locked Mode on.
+## Matching Freedom schedule
+
+Askesis nudges, but it doesn't block anything. Blocking is left to [Freedom](https://freedom.to), and Askesis can't start a Freedom session itself, so the two only line up if Freedom has a schedule that matches the block.
+
+Set up one recurring session in Freedom, in the Windows app or on the freedom.to dashboard:
+
+| Freedom setting | Set it to |
+| --- | --- |
+| Start | The block's start time (10:30 by default) |
+| End | The time shown under **Daily block** as "The block ends at..." (12:00 by default) |
+| Days | The same days ticked under **Daily block** |
+| Blocklist | The sites and apps that pull you away, such as YouTube, eBay and Instagram |
+| Locked Mode | On, so the session can't be ended early |
+
+**Update Freedom whenever you change the block.** Moving the start time, adding or removing a habit, or changing a habit's minutes all move the end time, and Freedom won't know. With Locked Mode on, a session that's already running can't be changed, so make the change before the next block starts.
 
 ## How it's put together
 
@@ -65,7 +81,7 @@ The Worker refuses every request until Access is set up. In the Cloudflare dashb
 
 ## Settings
 
-Open **Block settings** on the tracker page to change the start time, the days, each habit's minutes, the reminders, the time nudges stop for the day (17:00 by default) and, on Cloudflare, your time zone.
+Open **Daily block** on the tracker page to change the start time and days, and to reorder the habits in the block, set each one's minutes, or add and remove habits. The same panel sets the reminders, the time nudges stop for the day (17:00 by default) and your time zone. After saving, update your [Freedom schedule](#matching-freedom-schedule) to match.
 
 ## Tests
 
