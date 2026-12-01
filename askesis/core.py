@@ -101,6 +101,24 @@ def stop_timer(data):
     data["timer"] = None
 
 
+def pause_timer(data, now):
+    """Freeze the running timer. `paused` records when, so resuming can add the time back."""
+    timer = data.get("timer")
+    if timer and not timer.get("paused"):
+        timer["paused"] = now.isoformat(timespec="seconds")
+    return timer
+
+
+def resume_timer(data, now):
+    """Carry on a paused timer, moving its end later by however long it was paused."""
+    timer = data.get("timer")
+    if timer and timer.get("paused"):
+        away = now - datetime.fromisoformat(timer["paused"])
+        timer["ends"] = (datetime.fromisoformat(timer["ends"]) + away).isoformat(timespec="seconds")
+        timer["paused"] = None
+    return timer
+
+
 def next_in_block(data, now):
     """The first block habit not yet done or skipped today, or None."""
     settings = data["settings"]
@@ -133,7 +151,8 @@ def tick(data, now):
     timer = data.get("timer")
 
     if timer:
-        if now < datetime.fromisoformat(timer["ends"]):
+        # A paused timer never finishes, and nobody is nudged while a habit is under way.
+        if timer.get("paused") or now < datetime.fromisoformat(timer["ends"]):
             return []
         habit = timer["habit"]
         done = day_state(data, timer["date"])["done"]

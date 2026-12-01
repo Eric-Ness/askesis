@@ -75,6 +75,9 @@ button, input { font: inherit; color: inherit; }
 .now .sub { margin: 0; color: var(--muted); }
 .now .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.now.paused .clock { color: var(--muted); }
+.now.paused .bar > span { background: var(--muted); }
+
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .bar > span { display: block; height: 100%; background: var(--gold); width: 0; transition: width 1s linear; }
 

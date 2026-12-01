@@ -81,6 +81,35 @@ test("a timer outside the block still checks off", () => {
   assert.ok(data.days["2026-11-30"].done.includes("Read"));
 });
 
+test("pause keeps the time left", () => {
+  const data = core.newData();
+  core.startTimer(data, "Read", at("20:00"));
+  core.pauseTimer(data, at("20:10"));
+  // Paused well past the original end: it neither finishes nor nudges.
+  assert.deepEqual(core.tick(data, at("20:45")), []);
+  core.resumeTimer(data, at("20:45"));
+  assert.equal(data.timer.ends, "2026-11-30T21:05:00");
+  assert.deepEqual(core.tick(data, at("21:04")), []);
+  assert.equal(core.tick(data, at("21:05"))[0].habit, "Read");
+});
+
+test("pausing twice and resuming twice is harmless", () => {
+  const data = core.newData();
+  core.startTimer(data, "Read", at("20:00"));
+  core.pauseTimer(data, at("20:10"));
+  core.pauseTimer(data, at("20:20"));
+  core.resumeTimer(data, at("20:30"));
+  core.resumeTimer(data, at("20:40"));
+  assert.equal(data.timer.ends, "2026-11-30T20:50:00");
+});
+
+test("no nudges while paused", () => {
+  const data = core.newData();
+  core.startTimer(data, "Work", at("10:25"));
+  core.pauseTimer(data, at("10:28"));
+  assert.deepEqual(core.tick(data, at("10:30")), []);
+});
+
 test("nudges follow a rearranged block with its own lengths", () => {
   const data = core.newData();
   data.settings = core.cleanSettings(data.settings, {

@@ -109,6 +109,23 @@ export function stopTimer(data) {
   data.timer = null;
 }
 
+// Freeze the running timer. `paused` records when, so resuming can add the time back.
+export function pauseTimer(data, now) {
+  if (data.timer && !data.timer.paused) data.timer.paused = iso(now);
+  return data.timer;
+}
+
+// Carry on a paused timer, moving its end later by however long it was paused.
+export function resumeTimer(data, now) {
+  const { timer } = data;
+  if (timer?.paused) {
+    const away = now.getTime() - parseLocal(timer.paused).getTime();
+    timer.ends = iso(new Date(parseLocal(timer.ends).getTime() + away));
+    timer.paused = null;
+  }
+  return timer;
+}
+
 export function nextInBlock(data, now) {
   const { settings } = data;
   if (!settings.block_days.includes(weekday(now))) return null;
@@ -131,7 +148,8 @@ export function tick(data, now) {
   const { timer } = data;
 
   if (timer) {
-    if (now < parseLocal(timer.ends)) return [];
+    // A paused timer never finishes, and nobody is nudged while a habit is under way.
+    if (timer.paused || now < parseLocal(timer.ends)) return [];
     const { habit } = timer;
     const { done } = dayState(data, timer.date);
     if (!done.includes(habit)) done.push(habit);

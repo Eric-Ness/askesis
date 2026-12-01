@@ -101,6 +101,8 @@ async function handleApi(request, env, url) {
     }),
     "/api/timer/start": habit && ((data, now) => core.startTimer(data, habit, now, validMinutes(body.minutes))),
     "/api/timer/stop": (data) => core.stopTimer(data),
+    "/api/timer/pause": (data, now) => core.pauseTimer(data, now),
+    "/api/timer/resume": (data, now) => core.resumeTimer(data, now),
     "/api/skip": habit && ((data, now) => core.skip(data, habit, now)),
     "/api/settings": (data) => { data.settings = core.cleanSettings(data.settings, body); },
   };

@@ -108,6 +108,10 @@ def make_server(store, port):
                     core.start_timer(data, habit, now, minutes if isinstance(minutes, int) and 0 < minutes <= 180 else None)
                 elif self.path == "/api/timer/stop":
                     core.stop_timer(data)
+                elif self.path == "/api/timer/pause":
+                    core.pause_timer(data, now)
+                elif self.path == "/api/timer/resume":
+                    core.resume_timer(data, now)
                 elif self.path == "/api/skip" and habit in core.HABITS:
                     core.skip(data, habit, now)
                 elif self.path == "/api/settings":

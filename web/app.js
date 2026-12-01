@@ -70,18 +70,29 @@ function renderNow(now) {
   const { settings, timer } = state;
 
   if (timer) {
+    const paused = Boolean(timer.paused);
+    panel.classList.toggle("paused", paused);
     panel.append(
-      el("p", { class: "label" }, "Focus"),
+      el("p", { class: "label" }, paused ? "Paused" : "Focus"),
       el("p", { class: "habit" }, timer.habit),
       el("div", { class: "clock", id: "clock" }),
       el("div", { class: "bar" }, el("span", { id: "bar" })),
-      el("p", { class: "sub" }, "When the timer ends, it's checked off."),
+      el("p", { class: "sub" }, paused
+        ? "The time left is saved. Resume when you're back."
+        : "When the timer ends, it's checked off."),
       el("div", { class: "actions" },
-        el("button", { type: "button", class: "quiet", onclick: () => api("/api/timer/stop", {}) }, "Stop timer")),
+        paused
+          ? el("button", { type: "button", class: "primary", onclick: () => api("/api/timer/resume", {}) }, "Resume")
+          : el("button", { type: "button", onclick: () => api("/api/timer/pause", {}) }, "Pause"),
+        el("button", {
+          type: "button", class: "quiet", title: "Ends the timer without checking the habit off",
+          onclick: () => api("/api/timer/stop", {}),
+        }, "Stop timer")),
     );
     updateClock();
     return;
   }
+  panel.classList.remove("paused");
 
   const blockDay = settings.block_days.includes((now.getDay() + 6) % 7);
   const today = dayRecord(dateKey(now));
@@ -129,13 +140,15 @@ function updateClock() {
   if (!timer || !clock) return;
   const ends = new Date(timer.ends).getTime();
   const total = timer.minutes * 60000;
-  const left = Math.max(0, ends - serverNow().getTime());
+  // While paused, the clock stays at the time left when Pause was pressed.
+  const from = timer.paused ? new Date(timer.paused).getTime() : serverNow().getTime();
+  const left = Math.max(0, ends - from);
   const mins = Math.floor(left / 60000);
   const secs = Math.floor((left % 60000) / 1000);
   clock.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
   $("bar").style.width = `${100 - (left / total) * 100}%`;
-  document.title = `${clock.textContent} · ${timer.habit}`;
-  if (left === 0 && chimed !== timer.ends) {
+  document.title = `${timer.paused ? "Paused · " : ""}${clock.textContent} · ${timer.habit}`;
+  if (!timer.paused && left === 0 && chimed !== timer.ends) {
     chimed = timer.ends;
     chime();
     setTimeout(() => api("/api/state"), 6000);

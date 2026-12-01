@@ -77,6 +77,34 @@ class NudgeTests(unittest.TestCase):
         self.assertIn("Read", self.data["days"]["2026-11-30"]["done"])
 
 
+class PauseTests(unittest.TestCase):
+    def test_pause_keeps_the_time_left(self):
+        data = core.new_data()
+        core.start_timer(data, "Read", at("20:00"))
+        core.pause_timer(data, at("20:10"))
+        # Paused well past the original end: it neither finishes nor nudges.
+        self.assertEqual(core.tick(data, at("20:45")), [])
+        core.resume_timer(data, at("20:45"))
+        self.assertEqual(data["timer"]["ends"], "2026-11-30T21:05:00")
+        self.assertEqual(core.tick(data, at("21:04")), [])
+        self.assertEqual(core.tick(data, at("21:05"))[0]["habit"], "Read")
+
+    def test_pausing_twice_and_resuming_twice_is_harmless(self):
+        data = core.new_data()
+        core.start_timer(data, "Read", at("20:00"))
+        core.pause_timer(data, at("20:10"))
+        core.pause_timer(data, at("20:20"))
+        core.resume_timer(data, at("20:30"))
+        core.resume_timer(data, at("20:40"))
+        self.assertEqual(data["timer"]["ends"], "2026-11-30T20:50:00")
+
+    def test_no_nudges_while_paused(self):
+        data = core.new_data()
+        core.start_timer(data, "Work", at("10:25"))
+        core.pause_timer(data, at("10:28"))
+        self.assertEqual(core.tick(data, at("10:30")), [])
+
+
 class CustomBlockTests(unittest.TestCase):
     def test_nudges_follow_the_new_order_and_lengths(self):
         data = core.new_data()
