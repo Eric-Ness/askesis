@@ -150,6 +150,10 @@ def tick(data, now):
     today = day_state(data, now.date().isoformat())
     timer = data.get("timer")
 
+    # A timer left paused clears at midnight, without checking the habit off.
+    if timer and timer.get("paused") and datetime.fromisoformat(timer["paused"]).date() < now.date():
+        data["timer"] = timer = None
+
     if timer:
         # A paused timer never finishes, and nobody is nudged while a habit is under way.
         if timer.get("paused") or now < datetime.fromisoformat(timer["ends"]):

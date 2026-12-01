@@ -145,6 +145,9 @@ export function inNudgeWindow(settings, now) {
 export function tick(data, now) {
   const { settings } = data;
   const today = dayState(data, dayKey(now));
+
+  // A timer left paused clears at midnight, without checking the habit off.
+  if (data.timer?.paused && data.timer.paused.slice(0, 10) < dayKey(now)) data.timer = null;
   const { timer } = data;
 
   if (timer) {

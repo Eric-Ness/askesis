@@ -98,6 +98,24 @@ class PauseTests(unittest.TestCase):
         core.resume_timer(data, at("20:40"))
         self.assertEqual(data["timer"]["ends"], "2026-11-30T20:50:00")
 
+    def test_paused_timer_clears_at_midnight(self):
+        data = core.new_data()
+        core.start_timer(data, "Read", at("22:00"))
+        core.pause_timer(data, at("22:10"))
+        self.assertIsNotNone(data["timer"])
+        core.tick(data, at("23:59"))
+        self.assertIsNotNone(data["timer"])
+        tuesday = MONDAY + timedelta(days=1)
+        self.assertEqual(core.tick(data, at("00:00", tuesday)), [])
+        self.assertIsNone(data["timer"])
+        self.assertNotIn("Read", data["days"]["2026-11-30"]["done"])
+
+    def test_running_timer_is_not_cleared_at_midnight(self):
+        data = core.new_data()
+        core.start_timer(data, "Read", at("23:50"))
+        events = core.tick(data, at("00:20", MONDAY + timedelta(days=1)))
+        self.assertEqual(events[0]["kind"], "finished")
+
     def test_no_nudges_while_paused(self):
         data = core.new_data()
         core.start_timer(data, "Work", at("10:25"))

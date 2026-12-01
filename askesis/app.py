@@ -40,8 +40,10 @@ def show_all(events, settings, base_url):
 def local_loop(store, stop):
     while not stop.is_set():
         with store.lock:
+            timer_before = store.data["timer"]
             events = core.tick(store.data, datetime.now())
-            if events:
+            # tick can also clear a paused timer at midnight without any event, which still needs saving.
+            if events or store.data["timer"] is not timer_before:
                 store.save()
             settings = dict(store.data["settings"])
         show_all(events, settings, LOCAL_URL)

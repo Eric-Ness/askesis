@@ -78,7 +78,7 @@ function renderNow(now) {
       el("div", { class: "clock", id: "clock" }),
       el("div", { class: "bar" }, el("span", { id: "bar" })),
       el("p", { class: "sub" }, paused
-        ? "The time left is saved. Resume when you're back."
+        ? "The time left is saved until midnight. Resume when you're back."
         : "When the timer ends, it's checked off."),
       el("div", { class: "actions" },
         paused

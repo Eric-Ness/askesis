@@ -31,8 +31,10 @@ async function update(env, change) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data, version } = await load(env);
     const now = core.localNow(data.settings.timezone);
+    const timerBefore = JSON.stringify(data.timer);
     const events = core.tick(data, now);
-    if (!change && !events.length) return { data, now };
+    // tick can also clear a paused timer at midnight without any event, which still needs saving.
+    if (!change && !events.length && JSON.stringify(data.timer) === timerBefore) return { data, now };
     change?.(data, now);
     if (await save(env, data, version)) {
       if (events.length) {

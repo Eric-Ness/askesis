@@ -103,6 +103,23 @@ test("pausing twice and resuming twice is harmless", () => {
   assert.equal(data.timer.ends, "2026-11-30T20:50:00");
 });
 
+test("a paused timer clears at midnight", () => {
+  const data = core.newData();
+  core.startTimer(data, "Read", at("22:00"));
+  core.pauseTimer(data, at("22:10"));
+  core.tick(data, at("23:59"));
+  assert.ok(data.timer);
+  assert.deepEqual(core.tick(data, at("00:00", "2026-12-01")), []);
+  assert.equal(data.timer, null);
+  assert.ok(!data.days["2026-11-30"].done.includes("Read"));
+});
+
+test("a running timer is not cleared at midnight", () => {
+  const data = core.newData();
+  core.startTimer(data, "Read", at("23:50"));
+  assert.equal(core.tick(data, at("00:20", "2026-12-01"))[0].kind, "finished");
+});
+
 test("no nudges while paused", () => {
   const data = core.newData();
   core.startTimer(data, "Work", at("10:25"));
