@@ -98,6 +98,11 @@ class SettingsTests(unittest.TestCase):
         ]})
         self.assertEqual(cleaned["block"], [{"habit": "Read", "minutes": 10}, {"habit": "PhD", "minutes": 25}])
 
+    def test_sound_setting(self):
+        self.assertTrue(core.DEFAULT_SETTINGS["sound"])
+        self.assertFalse(core.clean_settings(core.DEFAULT_SETTINGS, {"sound": False})["sound"])
+        self.assertTrue(core.clean_settings(core.DEFAULT_SETTINGS, {"sound": "no"})["sound"])
+
     def test_empty_block_is_allowed(self):
         data = core.new_data()
         data["settings"] = core.clean_settings(data["settings"], {"block": []})

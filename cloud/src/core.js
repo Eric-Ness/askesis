@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS = {
   reminder_minutes: 15,
   // Timer length for habits outside the block.
   default_minutes: 30,
+  // Play the tray app's loud chime with each notification, instead of Windows' quiet one.
+  sound: true,
   timezone: "America/New_York",
 };
 
@@ -177,6 +179,7 @@ export function cleanSettings(current, incoming) {
   for (const [key, low, high] of [["reminders", 0, 5], ["reminder_minutes", 1, 120], ["default_minutes", 1, 180]]) {
     if (isInt(incoming[key], low, high)) settings[key] = incoming[key];
   }
+  if (typeof incoming.sound === "boolean") settings.sound = incoming.sound;
   if (Array.isArray(incoming.block)) {
     settings.block = incoming.block
       .filter((item) => item && HABITS.includes(item.habit) && isInt(item.minutes, 1, 180))

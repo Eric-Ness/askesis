@@ -35,6 +35,8 @@ DEFAULT_SETTINGS = {
     "reminder_minutes": 15,
     # Timer length for habits outside the block.
     "default_minutes": 30,
+    # Play the tray app's loud chime with each notification, instead of Windows' quiet one.
+    "sound": True,
 }
 
 
@@ -182,6 +184,8 @@ def clean_settings(current, incoming):
         value = incoming.get(key)
         if isinstance(value, int) and low <= value <= high:
             settings[key] = value
+    if isinstance(incoming.get("sound"), bool):
+        settings["sound"] = incoming["sound"]
     block = incoming.get("block")
     if isinstance(block, list):
         settings["block"] = []

@@ -99,6 +99,12 @@ test("duplicate habits in the block are dropped", () => {
   assert.deepEqual(cleaned.block, [{ habit: "Read", minutes: 10 }, { habit: "PhD", minutes: 25 }]);
 });
 
+test("sound setting", () => {
+  assert.equal(core.DEFAULT_SETTINGS.sound, true);
+  assert.equal(core.cleanSettings(core.DEFAULT_SETTINGS, { sound: false }).sound, false);
+  assert.equal(core.cleanSettings(core.DEFAULT_SETTINGS, { sound: "no" }).sound, true);
+});
+
 test("an empty block is allowed and sends no nudges", () => {
   const data = core.newData();
   data.settings = core.cleanSettings(data.settings, { block: [] });

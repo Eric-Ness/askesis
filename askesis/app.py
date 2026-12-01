@@ -92,6 +92,7 @@ def main():
         "Askesis" if config else "Askesis (local)",
         menu=pystray.Menu(
             pystray.MenuItem("Open Askesis", lambda: webbrowser.open(url), default=True),
+            pystray.MenuItem("Test sound", notify.play_alert),
             pystray.MenuItem("Quit", quit_app),
         ),
     )

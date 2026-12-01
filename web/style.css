@@ -199,6 +199,8 @@ button.icon.remove:hover { color: var(--danger); border-color: var(--danger); }
   color: inherit;
 }
 .block-add .unit { color: var(--muted); font-size: 0.9rem; }
+label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+label.check input { margin-top: 3px; }
 .form-actions { display: flex; align-items: center; gap: 12px; }
 .saved { color: var(--muted); }
 .hint { margin: 0; color: var(--muted); font-size: 0.9rem; }

@@ -213,6 +213,7 @@ function renderSettings() {
   form.reminders.value = s.reminders;
   form.reminder_minutes.value = s.reminder_minutes;
   form.default_minutes.value = s.default_minutes;
+  form.sound.checked = s.sound !== false;
   // Only the Cloudflare version has a time zone; the local one uses the PC's clock.
   if (s.timezone) {
     $("timezone-field").hidden = false;
@@ -321,6 +322,7 @@ $("settings-form").addEventListener("submit", async (event) => {
     reminders: Number(form.reminders.value),
     reminder_minutes: Number(form.reminder_minutes.value),
     default_minutes: Number(form.default_minutes.value),
+    sound: form.sound.checked,
     ...(state.settings.timezone ? { timezone: form.timezone.value.trim() } : {}),
     block_days: [...form.querySelectorAll('input[name="day"]:checked')].map((c) => Number(c.value)),
     block: draftBlock.map(({ habit, minutes }) => ({ habit, minutes })),
