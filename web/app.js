@@ -33,12 +33,29 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-async function api(path, body) {
+// Calls the API and returns its JSON. Problems the server explains (a duplicate habit name,
+// say) show in the banner at the top; the promise then rejects.
+async function request(path, body) {
   const res = await fetch(path, body === undefined
     ? { cache: "no-store" }
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
-  load(await res.json());
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) {
+    showError(payload?.error ?? `Something went wrong (${res.status}). Try again.`);
+    throw new Error(`${path}: ${res.status}`);
+  }
+  showError(null);
+  return payload;
+}
+
+// Same, for calls that return the tracker state.
+async function api(path, body) {
+  load(await request(path, body));
+}
+
+function showError(message) {
+  $("error").hidden = !message;
+  $("error").textContent = message ?? "";
 }
 
 function load(next) {
@@ -59,9 +76,14 @@ function dayRecord(key) {
 function render() {
   const now = serverNow();
   $("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  if (state.me) {
+    $("account").hidden = false;
+    $("me").textContent = state.me.email;
+  }
   renderNow(now);
   renderGrid(now);
   renderSettings();
+  renderHabits();
 }
 
 function renderNow(now) {
@@ -101,6 +123,15 @@ function renderNow(now) {
     const skipped = today.skipped.includes(item.habit);
     return `${i ? " → " : ""}${item.habit}${done ? " ✓" : skipped ? " (skipped)" : ""}`;
   }).join("");
+
+  if (!settings.block.length) {
+    panel.append(
+      el("p", { class: "label" }, "Today"),
+      el("p", { class: "habit" }, "No daily block yet"),
+      el("p", { class: "sub" }, "Open Daily block below and add the habits you want nudges for. Until then, start a timer from any habit in the grid."),
+    );
+    return;
+  }
 
   if (!blockDay) {
     panel.append(
@@ -345,6 +376,230 @@ $("settings-form").addEventListener("submit", async (event) => {
   $("saved").hidden = false;
   setTimeout(() => { $("saved").hidden = true; }, 2000);
 });
+
+// ---------- Your habits ----------
+
+function renderHabits() {
+  const list = $("habit-list");
+  // Don't redraw under someone who is typing a new name.
+  if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  list.replaceChildren(...state.habits.map((habit, i) => el("li", { class: "block-row habit-row", "data-habit": habit },
+    el("span", { class: "block-order" }, String(i + 1)),
+    el("input", {
+      type: "text", value: habit, maxlength: 40, "aria-label": `Rename ${habit}`, class: "habit-name",
+      onchange: (event) => editHabits("rename", { habit, name: event.target.value }),
+      onkeydown: (event) => { if (event.key === "Enter") event.target.blur(); },
+    }),
+    el("div", { class: "block-actions" },
+      el("button", {
+        type: "button", class: "icon", disabled: i === 0, "aria-label": `Move ${habit} up`,
+        onclick: () => editHabits("move", { habit, step: -1 }, `[data-habit="${CSS.escape(habit)}"] [aria-label^="Move"]`),
+      }, "↑"),
+      el("button", {
+        type: "button", class: "icon", disabled: i === state.habits.length - 1, "aria-label": `Move ${habit} down`,
+        onclick: () => editHabits("move", { habit, step: 1 }, `[data-habit="${CSS.escape(habit)}"] [aria-label$="down"]`),
+      }, "↓"),
+      el("button", {
+        type: "button", class: "icon remove", "aria-label": `Remove ${habit}`,
+        onclick: () => {
+          if (window.confirm(`Remove "${habit}"? It leaves your tracker and daily block. Its past check marks are kept.`)) {
+            editHabits("remove", { habit });
+          }
+        },
+      }, "✕")))));
+}
+
+async function editHabits(action, body, refocus) {
+  try {
+    await api(`/api/habits/${action}`, body);
+  } catch {
+    renderHabits();
+    return;
+  }
+  // The block editor lists habits too, so refill it.
+  delete $("settings-form").dataset.filled;
+  renderSettings();
+  if (refocus) document.querySelector(refocus)?.focus();
+}
+
+$("add-habit-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = event.target.name;
+  await editHabits("add", { name: input.value });
+  if ($("error").hidden) input.value = "";
+  input.focus();
+});
+
+// ---------- Notifications and devices ----------
+
+let account = null;
+
+const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const installed = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const device = isIos ? (/iPad/.test(ua) || navigator.maxTouchPoints > 1 && /Mac/.test(ua) ? "iPad" : "iPhone")
+    : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows PC" : "Computer";
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "browser";
+  return installed ? `${device} (home screen app)` : `${device}, ${browser}`;
+}
+
+function keyBytes(base64url) {
+  const base64 = base64url.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+}
+
+async function thisSubscription() {
+  if (!pushSupported) return null;
+  const registration = await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
+}
+
+async function loadAccount() {
+  try {
+    const res = await fetch("/api/account", { cache: "no-store" });
+    if (!res.ok) return; // The local version has no accounts.
+    account = await res.json();
+  } catch {
+    return;
+  }
+  $("notify-panel").hidden = false;
+  $("admin-panel").hidden = !account.admin;
+  await renderNotify();
+  if (account.admin) loadPeople();
+}
+
+async function renderNotify() {
+  const subscription = await thisSubscription().catch(() => null);
+  const status = $("push-status");
+  const actions = $("push-actions");
+  actions.replaceChildren();
+
+  if (!pushSupported) {
+    status.textContent = isIos && !installed
+      ? "On an iPhone or iPad, notifications only work from the home screen app. In Safari, tap the Share button, then Add to Home Screen. Open Askesis from your home screen and come back here."
+      : "This browser can't receive notifications. Try Chrome, Edge, Firefox or Safari.";
+  } else if (Notification.permission === "denied") {
+    status.textContent = "Notifications are blocked for this site. Allow them in your browser's site settings, then reload.";
+  } else if (subscription && account.push.some((p) => p.endpoint === subscription.endpoint)) {
+    status.textContent = "Notifications are on for this device.";
+    actions.append(el("button", { type: "button", onclick: turnOffPush }, "Turn off on this device"));
+  } else {
+    status.textContent = isIos
+      ? "Turn on notifications to get nudges on this phone, even when Askesis is closed."
+      : "Turn on notifications to get nudges from this browser, even when the tab is closed.";
+    actions.append(el("button", { type: "button", class: "primary", onclick: turnOnPush }, "Turn on notifications"));
+  }
+
+  const rows = [
+    ...account.push.map((p) => ({
+      label: `${p.label || "Browser"}${subscription?.endpoint === p.endpoint ? " (this device)" : ""}`,
+      detail: `Notifications since ${new Date(p.created).toLocaleDateString()}`,
+      remove: () => request("/api/push/remove", { id: p.id }),
+    })),
+    ...account.devices.map((d) => ({
+      label: `${d.name} (Windows app)`,
+      detail: d.last_seen ? `Last checked in ${new Date(d.last_seen).toLocaleString()}` : "Not connected yet",
+      remove: () => request("/api/devices/remove", { id: d.id }),
+    })),
+  ];
+  $("device-list").replaceChildren(...(rows.length ? rows.map((row) => el("li", {},
+    el("div", {}, el("strong", {}, row.label), el("span", { class: "hint" }, row.detail)),
+    el("button", {
+      type: "button", class: "quiet",
+      onclick: async () => {
+        if (!window.confirm(`Stop notifications to ${row.label}?`)) return;
+        account = (await row.remove()).account;
+        renderNotify();
+      },
+    }, "Remove"))) : [el("li", { class: "hint" }, "No devices get notifications yet.")]));
+}
+
+async function turnOnPush() {
+  if (!account.vapid_public_key) return showError("Notifications aren't set up on the server yet.");
+  if (await Notification.requestPermission() !== "granted") return renderNotify();
+  const registration = await navigator.serviceWorker.ready;
+  try {
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true, applicationServerKey: keyBytes(account.vapid_public_key),
+    });
+    account = (await request("/api/push/subscribe", { ...subscription.toJSON(), label: deviceLabel() })).account;
+  } catch (error) {
+    if (!$("error").hidden) return;
+    showError(`Couldn't turn on notifications: ${error.message}`);
+  }
+  renderNotify();
+}
+
+async function turnOffPush() {
+  const subscription = await thisSubscription();
+  if (subscription) {
+    account = (await request("/api/push/remove", { endpoint: subscription.endpoint })).account;
+    await subscription.unsubscribe();
+  }
+  renderNotify();
+}
+
+$("test-notify").addEventListener("click", async () => {
+  await request("/api/notify/test", {});
+  $("test-sent").hidden = false;
+  setTimeout(() => { $("test-sent").hidden = true; }, 3000);
+});
+
+$("add-device-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = await request("/api/devices/add", { name: event.target.name.value });
+  account = result.account;
+  event.target.reset();
+  const box = $("new-key");
+  box.hidden = false;
+  box.replaceChildren(
+    el("p", {}, el("strong", {}, "Your key for this PC. Copy it now; it won't be shown again.")),
+    el("code", { class: "key" }, result.key),
+    el("div", { class: "actions" },
+      el("button", {
+        type: "button",
+        onclick: async (e) => { await navigator.clipboard.writeText(result.key); e.target.textContent = "Copied"; },
+      }, "Copy key"),
+      el("button", { type: "button", class: "quiet", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "Done")),
+    el("p", { class: "hint" }, "On that PC, in the askesis folder, run the line below and paste the key when it asks:"),
+    el("code", { class: "key" }, ".venv\\Scripts\\python -m askesis.connect"),
+  );
+  renderNotify();
+});
+
+// ---------- People (admin) ----------
+
+async function loadPeople() {
+  renderPeople((await request("/api/admin/users")).users);
+}
+
+function renderPeople(users) {
+  $("people-list").replaceChildren(...users.map((u) => el("li", {},
+    el("div", {},
+      el("strong", {}, u.email),
+      el("span", { class: "hint" }, u.admin ? "Admin" : u.joined
+        ? `Joined ${new Date(u.joined).toLocaleDateString()}${u.last_seen ? `, last here ${new Date(u.last_seen).toLocaleDateString()}` : ""}`
+        : "Invited, hasn't signed in yet")),
+    u.admin ? null : el("button", {
+      type: "button", class: "quiet",
+      onclick: async () => {
+        const what = u.joined ? `Remove ${u.email}? Their account and all their tracker data are deleted.` : `Cancel the invite for ${u.email}?`;
+        if (window.confirm(what)) renderPeople((await request("/api/admin/remove", { email: u.email })).users);
+      },
+    }, u.joined ? "Remove" : "Cancel invite"))));
+}
+
+$("invite-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  renderPeople((await request("/api/admin/invite", { email: event.target.email.value })).users);
+  event.target.reset();
+});
+
+if (pushSupported) navigator.serviceWorker.register("/sw.js").catch(() => {});
+loadAccount();
 
 $("prev-week").addEventListener("click", () => { weekOffset -= 1; render(); });
 $("next-week").addEventListener("click", () => { weekOffset += 1; render(); });

@@ -22,7 +22,14 @@
   "vars": {
     // From Zero Trust > Settings (team domain) and the Access application's overview (AUD tag).
     "ACCESS_TEAM_DOMAIN": "https://fragrant-sun-86eb.cloudflareaccess.com",
-    "ACCESS_AUD": "f2b014ad1f7670301e44ebd60443a064cd8c96d46e04464904ff0144e7693899"
+    "ACCESS_AUD": "f2b014ad1f7670301e44ebd60443a064cd8c96d46e04464904ff0144e7693899",
+    // Can invite people and remove them. Comma-separated.
+    "ADMIN_EMAILS": "admin@example.com",
+    // Used in notification links.
+    "APP_ORIGIN": "https://akesisapp.com",
+    // Web push. The private half is the VAPID_PRIVATE_KEY secret; tools/make_vapid_keys.mjs makes a new pair.
+    "VAPID_PUBLIC_KEY": "BKNRjGf9bv69KEU6y36BuwW7mY1PYUACYlA_EXxPRgTFMmrc0UmswRxqj_hbxVTk22qGjdicJEVknW0fmDrow18",
+    "VAPID_SUBJECT": "https://akesisapp.com"
   },
   "observability": { "enabled": true }
 }

@@ -1,27 +1,26 @@
-"""Connect this PC to Askesis on Cloudflare: python -m askesis.connect"""
+"""Connect this PC to an Askesis account: python -m askesis.connect"""
 from getpass import getpass
 
 from . import cloud
 
 
 def main():
-    print("Connect Askesis on this PC to the Cloudflare version.")
-    print("You need the service token from Zero Trust > Access > Service auth.\n")
+    print("Connect the Askesis Windows app on this PC to your account.")
+    print("Make a key on the Askesis page: open Notifications, then Connect a Windows PC.\n")
     url = input("Address [https://akesisapp.com]: ").strip() or "https://akesisapp.com"
-    client_id = input("Client ID: ").strip()
-    client_secret = getpass("Client secret (hidden): ").strip()
-    if not client_id or not client_secret:
-        print("Both the client ID and secret are needed. Nothing was saved.")
+    key = getpass("Device key (hidden as you paste): ").strip()
+    if not key:
+        print("No key entered. Nothing was saved.")
         return
 
-    config = {"url": url.rstrip("/"), "client_id": client_id, "client_secret": client_secret}
+    config = {"url": url.rstrip("/"), "key": key}
     try:
-        cloud.fetch_notifications(config)
+        result = cloud.fetch_notifications(config)
     except Exception as error:
         print(f"\nCouldn't connect: {error}\nNothing was saved.")
         return
-    cloud.save_config(url, client_id, client_secret)
-    print("\nConnected. Restart Askesis from the tray icon to switch over.")
+    cloud.save_config(url, key)
+    print(f"\nConnected as {result.get('email', 'you')}. Quit Askesis from the tray icon and start it again to switch over.")
 
 
 if __name__ == "__main__":

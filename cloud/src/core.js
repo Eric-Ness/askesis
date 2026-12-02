@@ -4,29 +4,17 @@
 // whose UTC fields carry the local date and time. Always use the getUTC*
 // methods on them. localNow() makes one from a real instant.
 
-export const HABITS = [
-  "Work",
-  "PhD",
-  "Read",
-  "Exercise",
-  "Meditate",
-  "Journal",
-  "Create music",
-  "No money",
-  "Academic reading",
-  "10,000 steps",
-  "Walk",
-];
+// A new account starts with these. Everyone edits their own list.
+export const STARTER_HABITS = ["Read", "Exercise", "Meditate", "Journal", "Walk"];
+export const MAX_HABITS = 30;
+export const MAX_HABIT_NAME = 40;
 
 export const DEFAULT_SETTINGS = {
   // The focus block: when it starts, which days (0 = Monday) and what's in it.
+  // A new account's block is empty, so it gets no nudges until its owner fills it.
   block_start: "10:30",
   block_days: [0, 1, 2, 3, 4, 5, 6],
-  block: [
-    { habit: "Work", minutes: 30 },
-    { habit: "Academic reading", minutes: 30 },
-    { habit: "PhD", minutes: 30 },
-  ],
+  block: [],
   // No nudges after this time, so a late start to the day doesn't mean a pile of alerts.
   nudge_until: "17:00",
   // After the first nudge, remind this many more times, this many minutes apart.
@@ -39,8 +27,73 @@ export const DEFAULT_SETTINGS = {
   timezone: "America/New_York",
 };
 
-export function newData() {
-  return { habits: [...HABITS], settings: structuredClone(DEFAULT_SETTINGS), days: {}, timer: null };
+export function newData(timezone) {
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  if (timezone && validTimezone(timezone)) settings.timezone = timezone;
+  return { habits: [...STARTER_HABITS], settings, days: {}, timer: null };
+}
+
+function validTimezone(timeZone) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export class HabitError extends Error {}
+
+// Trims a habit name and checks it can be used. `except` is the name being renamed, which may keep its own name.
+export function cleanHabitName(data, name, except = null) {
+  const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
+  if (!clean) throw new HabitError("A habit needs a name.");
+  if (clean.length > MAX_HABIT_NAME) throw new HabitError(`Keep habit names to ${MAX_HABIT_NAME} characters.`);
+  const taken = data.habits.some((h) => h !== except && h.toLowerCase() === clean.toLowerCase());
+  if (taken) throw new HabitError(`There's already a habit called "${clean}".`);
+  return clean;
+}
+
+export function addHabit(data, name) {
+  if (data.habits.length >= MAX_HABITS) throw new HabitError(`You can have up to ${MAX_HABITS} habits.`);
+  const clean = cleanHabitName(data, name);
+  data.habits.push(clean);
+  return clean;
+}
+
+// Renames a habit everywhere it appears: the list, the block, the timer and the history.
+export function renameHabit(data, from, to) {
+  if (!data.habits.includes(from)) throw new HabitError(`No habit called "${from}".`);
+  const clean = cleanHabitName(data, to, from);
+  if (clean === from) return clean;
+  data.habits = data.habits.map((h) => (h === from ? clean : h));
+  for (const item of data.settings.block) if (item.habit === from) item.habit = clean;
+  if (data.timer?.habit === from) data.timer.habit = clean;
+  for (const day of Object.values(data.days)) {
+    day.done = (day.done ?? []).map((h) => (h === from ? clean : h));
+    day.skipped = (day.skipped ?? []).map((h) => (h === from ? clean : h));
+    if (day.nudges?.[from]) {
+      day.nudges[clean] = day.nudges[from];
+      delete day.nudges[from];
+    }
+  }
+  return clean;
+}
+
+// Removes a habit from the list and the block. Its past check marks stay in the history,
+// so adding a habit with the same name again brings them back.
+export function removeHabit(data, name) {
+  if (!data.habits.includes(name)) throw new HabitError(`No habit called "${name}".`);
+  data.habits = data.habits.filter((h) => h !== name);
+  data.settings.block = data.settings.block.filter((item) => item.habit !== name);
+  if (data.timer?.habit === name) data.timer = null;
+}
+
+export function moveHabit(data, name, step) {
+  const from = data.habits.indexOf(name);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= data.habits.length) return;
+  data.habits.splice(to, 0, ...data.habits.splice(from, 1));
 }
 
 export function localNow(timeZone, instant = new Date()) {
@@ -185,8 +238,8 @@ export function tick(data, now) {
 
 const isInt = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
 
-// Merge settings sent from the page, keeping only valid values.
-export function cleanSettings(current, incoming) {
+// Merge settings sent from the page, keeping only valid values. `habits` is the person's own list.
+export function cleanSettings(current, incoming, habits) {
   const settings = structuredClone(current);
   for (const key of ["block_start", "nudge_until"]) {
     const match = /^(\d{1,2}):(\d{2})$/.exec(incoming[key] ?? "");
@@ -203,18 +256,12 @@ export function cleanSettings(current, incoming) {
   if (typeof incoming.sound === "boolean") settings.sound = incoming.sound;
   if (Array.isArray(incoming.block)) {
     settings.block = incoming.block
-      .filter((item) => item && HABITS.includes(item.habit) && isInt(item.minutes, 1, 180))
+      .filter((item) => item && habits.includes(item.habit) && isInt(item.minutes, 1, 180))
       // Each habit can appear once; nudges and timers look habits up by name.
       .filter((item, i, all) => all.findIndex((other) => other?.habit === item.habit) === i)
       .map(({ habit, minutes }) => ({ habit, minutes }));
   }
-  if (typeof incoming.timezone === "string") {
-    try {
-      new Intl.DateTimeFormat("en-US", { timeZone: incoming.timezone });
-      settings.timezone = incoming.timezone;
-    } catch {
-      // Unknown time zone: keep the old one.
-    }
-  }
+  // An unknown time zone keeps the old one.
+  if (typeof incoming.timezone === "string" && validTimezone(incoming.timezone)) settings.timezone = incoming.timezone;
   return settings;
 }

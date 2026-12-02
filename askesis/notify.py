@@ -33,6 +33,14 @@ def _link(base_url, action, habit):
 
 
 def show(event, settings, base_url):
+    if event["kind"] == "test":
+        loud = settings.get("sound", True)
+        notify("Askesis test", "Notifications are working on this PC.", on_click=base_url, app_id=APP_ID,
+               tag="askesistest", group="askesis", icon=str(ICON) if ICON.exists() else None,
+               audio={"silent": "true"} if loud else None)
+        if loud:
+            play_alert()
+        return
     habit = event["habit"]
     if event["kind"] == "finished":
         upcoming = event["next"]

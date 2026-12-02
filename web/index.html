@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Askesis</title>
   <link rel="icon" href="/favicon.png">
+  <!-- Under /public/ so phones can fetch them without a sign-in cookie. -->
+  <link rel="manifest" href="/public/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png">
+  <meta name="theme-color" content="#1f2d4a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Askesis">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -12,7 +18,10 @@
     <header class="masthead">
       <h1>Askesis</h1>
       <p class="today" id="today"></p>
+      <p class="account" id="account" hidden><span id="me"></span> · <a href="/cdn-cgi/access/logout">Sign out</a></p>
     </header>
+
+    <p class="error" id="error" role="alert" hidden></p>
 
     <section class="now" id="now" aria-live="polite"></section>
 
@@ -54,7 +63,7 @@
         </div>
         <label class="check">
           <input type="checkbox" name="sound">
-          Play a loud chime on this computer with each nudge. Turn it off to use Windows' usual notification sound.
+          Play a loud chime with each nudge in the Windows app. Turn it off to use Windows' usual notification sound.
         </label>
         <div class="form-actions">
           <button type="submit" class="primary">Save</button>
@@ -62,6 +71,54 @@
         </div>
         <p class="hint">Blocking is Freedom's job. Set a recurring Freedom session for the same days and times, with Locked Mode on.</p>
       </form>
+    </details>
+
+    <details class="settings" id="habits-panel">
+      <summary>Your habits</summary>
+      <div class="panel-body">
+        <p class="hint">These are the rows of your tracker. Renaming a habit keeps its check marks. Removing one hides it, and adding it back with the same name brings its history back.</p>
+        <ol class="block-list" id="habit-list"></ol>
+        <form class="block-add" id="add-habit-form">
+          <input type="text" name="name" maxlength="40" placeholder="New habit" aria-label="New habit name" required>
+          <button type="submit">Add habit</button>
+        </form>
+      </div>
+    </details>
+
+    <details class="settings" id="notify-panel" hidden>
+      <summary>Notifications</summary>
+      <div class="panel-body">
+        <h3>On this device</h3>
+        <p id="push-status" class="hint"></p>
+        <div class="actions" id="push-actions"></div>
+
+        <h3>Your devices</h3>
+        <ul class="device-list" id="device-list"></ul>
+        <div class="actions">
+          <button type="button" id="test-notify">Send a test notification</button>
+          <span class="saved" id="test-sent" hidden>Sent</span>
+        </div>
+
+        <h3>Windows app</h3>
+        <p class="hint">The Windows app plays a loud chime and works even when the browser is closed. Connecting a PC makes a key for it. The key is shown once.</p>
+        <form class="block-add" id="add-device-form">
+          <input type="text" name="name" maxlength="60" placeholder="Name, such as Desk PC" aria-label="Computer name">
+          <button type="submit">Connect a Windows PC</button>
+        </form>
+        <div class="key-box" id="new-key" hidden></div>
+      </div>
+    </details>
+
+    <details class="settings" id="admin-panel" hidden>
+      <summary>People</summary>
+      <div class="panel-body">
+        <p class="hint">Invite someone by email. They sign in at this address with a code Cloudflare emails them, and their account is set up the first time.</p>
+        <form class="block-add" id="invite-form">
+          <input type="email" name="email" placeholder="name@example.com" aria-label="Email to invite" required>
+          <button type="submit">Invite</button>
+        </form>
+        <ul class="device-list" id="people-list"></ul>
+      </div>
     </details>
   </main>
   <script src="/app.js"></script>

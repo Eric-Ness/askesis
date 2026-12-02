@@ -59,7 +59,7 @@ def make_server(store, port):
             habit = parse_qs(url.query).get("habit", [None])[0]
 
             # Links from notification buttons.
-            if url.path in ("/start", "/skip") and habit in core.HABITS:
+            if url.path in ("/start", "/skip") and habit in store.data["habits"]:
                 with store.lock:
                     if url.path == "/start":
                         core.start_timer(store.data, habit, datetime.now())
@@ -83,6 +83,19 @@ def make_server(store, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def _edit_habits(self, data, action, payload):
+            name = payload.get("habit")
+            if action == "add":
+                core.add_habit(data, payload.get("name"))
+            elif action == "rename":
+                core.rename_habit(data, name, payload.get("name"))
+            elif action == "remove":
+                core.remove_habit(data, name)
+            elif action == "move" and payload.get("step") in (-1, 1):
+                core.move_habit(data, name, payload["step"])
+            else:
+                raise core.HabitError("Unknown habit change.")
+
         def do_POST(self):
             if not self._host_ok():
                 return
@@ -96,14 +109,14 @@ def make_server(store, port):
 
             with store.lock:
                 data = store.data
-                if self.path == "/api/toggle" and habit in core.HABITS:
+                if self.path == "/api/toggle" and habit in store.data["habits"]:
                     key = payload.get("date") or now.date().isoformat()
                     try:
                         datetime.strptime(key, "%Y-%m-%d")
                     except (TypeError, ValueError):
                         return self._json({"error": "bad date"}, 400)
                     core.toggle(data, key, habit)
-                elif self.path == "/api/timer/start" and habit in core.HABITS:
+                elif self.path == "/api/timer/start" and habit in store.data["habits"]:
                     minutes = payload.get("minutes")
                     core.start_timer(data, habit, now, minutes if isinstance(minutes, int) and 0 < minutes <= 180 else None)
                 elif self.path == "/api/timer/stop":
@@ -112,10 +125,15 @@ def make_server(store, port):
                     core.pause_timer(data, now)
                 elif self.path == "/api/timer/resume":
                     core.resume_timer(data, now)
-                elif self.path == "/api/skip" and habit in core.HABITS:
+                elif self.path == "/api/skip" and habit in store.data["habits"]:
                     core.skip(data, habit, now)
                 elif self.path == "/api/settings":
-                    data["settings"] = core.clean_settings(data["settings"], payload)
+                    data["settings"] = core.clean_settings(data["settings"], payload, data["habits"])
+                elif self.path.startswith("/api/habits/"):
+                    try:
+                        self._edit_habits(data, self.path.removeprefix("/api/habits/"), payload)
+                    except core.HabitError as error:
+                        return self._json({"error": str(error)}, 400)
                 else:
                     return self._json({"error": "not found"}, 404)
                 store.save()

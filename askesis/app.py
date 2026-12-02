@@ -61,16 +61,24 @@ def cloud_loop(config, stop):
 
 
 def main():
-    config = cloud.load_config()
-    url = config["url"] if config else LOCAL_URL
-    if already_running():
-        webbrowser.open(url)
-        return
-
     try:
         notify.register_app_id()
     except OSError as error:
         print("couldn't register notification name:", error)
+
+    try:
+        config = cloud.load_config()
+    except cloud.NeedsReconnect:
+        # Running locally instead would quietly split this person's data in two, so stop and say so.
+        notify.notify("Askesis needs reconnecting",
+                      "Askesis now has accounts. Make a device key under Notifications on the Askesis page, "
+                      "then run: .venv\\Scripts\\python -m askesis.connect",
+                      app_id=notify.APP_ID)
+        return
+    url = config["url"] if config else LOCAL_URL
+    if already_running():
+        webbrowser.open(url)
+        return
 
     stop = threading.Event()
     server = None

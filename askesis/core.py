@@ -3,8 +3,13 @@
 Everything here works on a plain dict (the saved data) and takes `now` as an
 argument, so it can be tested without a clock, a server or notifications.
 """
+import copy
 from datetime import datetime, timedelta
 
+MAX_HABITS = 30
+MAX_HABIT_NAME = 40
+
+# The habit list a new local tracker starts with. After that, data["habits"] is the list.
 HABITS = [
     "Work",
     "PhD",
@@ -41,7 +46,73 @@ DEFAULT_SETTINGS = {
 
 
 def new_data():
-    return {"habits": list(HABITS), "settings": dict(DEFAULT_SETTINGS), "days": {}, "timer": None}
+    return {"habits": list(HABITS), "settings": copy.deepcopy(DEFAULT_SETTINGS), "days": {}, "timer": None}
+
+
+class HabitError(ValueError):
+    pass
+
+
+def clean_habit_name(data, name, except_name=None):
+    """Trims a habit name and checks it can be used. `except_name` is the habit being renamed."""
+    clean = " ".join(name.split()) if isinstance(name, str) else ""
+    if not clean:
+        raise HabitError("A habit needs a name.")
+    if len(clean) > MAX_HABIT_NAME:
+        raise HabitError(f"Keep habit names to {MAX_HABIT_NAME} characters.")
+    if any(h != except_name and h.lower() == clean.lower() for h in data["habits"]):
+        raise HabitError(f'There\'s already a habit called "{clean}".')
+    return clean
+
+
+def add_habit(data, name):
+    if len(data["habits"]) >= MAX_HABITS:
+        raise HabitError(f"You can have up to {MAX_HABITS} habits.")
+    clean = clean_habit_name(data, name)
+    data["habits"].append(clean)
+    return clean
+
+
+def rename_habit(data, old, new):
+    """Renames a habit everywhere it appears: the list, the block, the timer and the history."""
+    if old not in data["habits"]:
+        raise HabitError(f'No habit called "{old}".')
+    clean = clean_habit_name(data, new, old)
+    if clean == old:
+        return clean
+    swap = lambda h: clean if h == old else h  # noqa: E731
+    data["habits"] = [swap(h) for h in data["habits"]]
+    for item in data["settings"]["block"]:
+        item["habit"] = swap(item["habit"])
+    if data.get("timer") and data["timer"]["habit"] == old:
+        data["timer"]["habit"] = clean
+    for day in data["days"].values():
+        day["done"] = [swap(h) for h in day.get("done", [])]
+        day["skipped"] = [swap(h) for h in day.get("skipped", [])]
+        if old in day.get("nudges", {}):
+            day["nudges"][clean] = day["nudges"].pop(old)
+    return clean
+
+
+def remove_habit(data, name):
+    """Removes a habit from the list and the block. Past check marks stay in the history,
+    so adding a habit with the same name again brings them back."""
+    if name not in data["habits"]:
+        raise HabitError(f'No habit called "{name}".')
+    data["habits"] = [h for h in data["habits"] if h != name]
+    data["settings"]["block"] = [item for item in data["settings"]["block"] if item["habit"] != name]
+    if data.get("timer") and data["timer"]["habit"] == name:
+        data["timer"] = None
+
+
+def move_habit(data, name, step):
+    habits = data["habits"]
+    if name not in habits:
+        return
+    old = habits.index(name)
+    new = old + step
+    if 0 <= new < len(habits):
+        habits.insert(new, habits.pop(old))
 
 
 def day_state(data, key):
@@ -188,7 +259,7 @@ def tick(data, now):
     return []
 
 
-def clean_settings(current, incoming):
+def clean_settings(current, incoming, habits):
     """Merge settings sent from the page, keeping only valid values."""
     settings = dict(current)
     for key in ("block_start", "nudge_until"):
@@ -215,7 +286,7 @@ def clean_settings(current, incoming):
         for item in block:
             valid = (
                 isinstance(item, dict)
-                and item.get("habit") in HABITS
+                and item.get("habit") in habits
                 and isinstance(item.get("minutes"), int)
                 and 1 <= item["minutes"] <= 180
             )

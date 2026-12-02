@@ -4,3 +4,6 @@
 .wrangler/
 __pycache__/
 node_modules/
+GATES.md
+.unlazy/
+.unlazy-hook-state.json

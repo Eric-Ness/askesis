@@ -156,7 +156,7 @@ button.quiet:hover { color: var(--danger); }
 .settings form { display: grid; gap: 16px; margin-top: 16px; }
 .field-row { display: flex; flex-wrap: wrap; gap: 16px; }
 .field-row label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); }
-input[type="time"], input[type="number"], input[type="text"] {
+input[type="time"], input[type="number"], input[type="text"], input[type="email"] {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 10px;
@@ -222,3 +222,54 @@ label.check input { margin-top: 3px; }
   .block-time { grid-area: time; }
   .block-actions { grid-area: actions; justify-content: flex-end; }
 }
+
+/* Accounts, notifications and people. */
+.account { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+.account a, .now a { color: inherit; }
+a.button {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+.error {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--danger);
+  border-radius: 10px;
+  color: var(--danger);
+  background: var(--card);
+}
+.panel-body { display: grid; gap: 12px; margin-top: 16px; }
+.panel-body h3 { margin: 8px 0 0; font-size: 1rem; }
+.panel-body .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.habit-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.habit-row .habit-name { width: 100%; font-weight: 500; }
+.device-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.device-list li:last-child { border-bottom: 0; }
+.device-list li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.device-list .hint { font-size: 0.85rem; }
+.key-box { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--gold); border-radius: 10px; background: var(--gold-soft); }
+.key-box p { margin: 0; }
+code.key {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--paper);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.block-add input[type="text"], .block-add input[type="email"] { flex: 1 1 200px; min-width: 0; }
