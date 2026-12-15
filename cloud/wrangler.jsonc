@@ -30,7 +30,7 @@
     "VAPID_SUBJECT": "https://akesisapp.com",
     // Cloudflare Turnstile, the robot check on the sign-up form. The site key is public; its secret is the
     // TURNSTILE_SECRET secret. Sign-up stays closed until both are set.
-    "TURNSTILE_SITE_KEY": ""
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGxpcNmKxsamFuyF"
   },
   "observability": { "enabled": true }
 }
