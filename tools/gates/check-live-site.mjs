@@ -11,9 +11,11 @@ assert.equal((await manifest.json()).name, "Askesis");
 for (const path of ["/login", "/signup", "/forgot", "/privacy", "/login.js", "/home.css", "/public/icon-192.png", "/public/shots/week.png"]) {
   assert.equal((await get(path)).status, 200, path);
 }
-const download = await get("/public/download/Askesis.exe", { method: "HEAD" });
-assert.equal(download.status, 200, "the Windows app downloads");
-assert.ok(Number(download.headers.get("content-length")) > 5e6, "the download is the whole app");
+assert.equal((await get("/public/download/Askesis.exe", { method: "HEAD" })).status, 200, "the Windows app downloads");
+// Ask for one byte; the reply says how big the whole file is.
+const download = await get("/public/download/Askesis.exe", { headers: { Range: "bytes=0-0" } });
+const total = Number(/\/(\d+)$/.exec(download.headers.get("content-range") ?? "")?.[1] ?? (await download.arrayBuffer()).byteLength);
+assert.ok(total > 5e6, `the download is the whole app (${total} bytes)`);
 // Signed-out visitors get the home page.
 const home = await get("/");
 assert.equal(home.status, 200, `home status ${home.status}`);

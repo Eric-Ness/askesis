@@ -354,7 +354,9 @@ export default {
 
     if (url.pathname.startsWith("/api/device/")) return handleDevice(request, env, url);
     if (!env.PEPPER) return new Response("Askesis isn't set up yet.", { status: 503 });
-    if (request.method === "GET" && (url.pathname.startsWith("/public/") || OPEN.includes(url.pathname))) return env.ASSETS.fetch(request);
+    // HEAD too, so download managers and link checkers can ask about a file before fetching it.
+    const reading = request.method === "GET" || request.method === "HEAD";
+    if (reading && (url.pathname.startsWith("/public/") || OPEN.includes(url.pathname))) return env.ASSETS.fetch(request);
     if (request.method === "GET" && SAME_AS[url.pathname]) return env.ASSETS.fetch(new Request(new URL(SAME_AS[url.pathname], url), request));
     // What the sign-up form needs to know. The Turnstile site key is public by design.
     if (request.method === "GET" && url.pathname === "/api/config") {
