@@ -18,7 +18,7 @@
     <header class="masthead">
       <h1>Askesis</h1>
       <p class="today" id="today"></p>
-      <p class="account" id="account" hidden><span id="me"></span> · <a href="/cdn-cgi/access/logout">Sign out</a></p>
+      <p class="account" id="account" hidden><span id="me"></span> · <button type="button" class="link" id="sign-out">Sign out</button></p>
     </header>
 
     <p class="error" id="error" role="alert" hidden></p>
@@ -112,11 +112,12 @@
     <details class="settings" id="admin-panel" hidden>
       <summary>People</summary>
       <div class="panel-body">
-        <p class="hint">Invite someone by email. They sign in at this address with a code Cloudflare emails them, and their account is set up the first time.</p>
+        <p class="hint">Add someone with a username. You get a setup link to send them privately: it works once, for 3 days, and lets them choose their password. If someone forgets their password, make them a new link.</p>
         <form class="block-add" id="invite-form">
-          <input type="email" name="email" placeholder="name@example.com" aria-label="Email to invite" required>
-          <button type="submit">Invite</button>
+          <input type="text" name="username" maxlength="30" autocapitalize="none" spellcheck="false" placeholder="Username, such as maya" aria-label="Username for the new person" required>
+          <button type="submit">Add person</button>
         </form>
+        <div class="key-box" id="new-link" hidden></div>
         <ul class="device-list" id="people-list"></ul>
       </div>
     </details>

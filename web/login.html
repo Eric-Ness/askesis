@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Askesis</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="manifest" href="/public/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/public/apple-touch-icon.png">
+  <meta name="theme-color" content="#1f2d4a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Askesis">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <h1>Askesis</h1>
+      <p class="today">Daily practice, one small step at a time.</p>
+    </header>
+    <section class="now">
+      <form id="login">
+        <p class="habit" id="title">Sign in</p>
+        <p class="sub" id="hint" hidden>Choose a password you don't use anywhere else. At least 10 characters; a few random words work well.</p>
+        <label id="who">Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label id="twice" hidden>Password again <input name="again" type="password" autocomplete="new-password" maxlength="128"></label>
+        <p class="error" id="problem" role="alert" hidden></p>
+        <div class="actions"><button class="primary" id="send">Sign in</button></div>
+      </form>
+    </section>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

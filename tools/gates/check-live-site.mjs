@@ -4,25 +4,34 @@ import assert from "node:assert/strict";
 const SITE = "https://akesisapp.com";
 const get = (path, init = {}) => fetch(SITE + path, { redirect: "manual", ...init });
 
-// Public files skip the sign-in (phones fetch them without cookies).
+// The login page and the files phones fetch when installing the app load without signing in.
 const manifest = await get("/public/manifest.webmanifest");
 assert.equal(manifest.status, 200, `manifest status ${manifest.status}`);
 assert.equal((await manifest.json()).name, "Askesis");
-const icon = await get("/public/icon-192.png");
-assert.equal(icon.status, 200);
-assert.match(icon.headers.get("content-type") ?? "", /image\/png/);
+for (const path of ["/login", "/login.js", "/public/icon-192.png"]) assert.equal((await get(path)).status, 200, path);
+assert.match(await (await get("/login")).text(), /id="login"/, "the login page is Askesis's own");
 
-// The device API skips Access too, and the Worker itself refuses a missing or wrong key.
+// The device API refuses a missing or wrong key.
 for (const headers of [{}, { Authorization: "Bearer ask_not_a_real_key" }]) {
   const res = await get("/api/device/notifications", { headers });
   assert.equal(res.status, 401, `device API status ${res.status}`);
-  assert.equal((await res.json()).error, "unknown device key", "the refusal comes from the Worker");
+  assert.equal((await res.json()).error, "unknown device key");
 }
 
-// Everything else goes to the Cloudflare login first.
-for (const path of ["/", "/api/state", "/api/admin/users", "/sw.js"]) {
+// Everything else needs a sign-in.
+for (const path of ["/", "/app.js", "/sw.js"]) {
   const res = await get(path);
   assert.equal(res.status, 302, `${path} status ${res.status}`);
-  assert.match(res.headers.get("location") ?? "", /cloudflareaccess\.com\/cdn-cgi\/access\/login/, `${path} redirects to the login`);
+  assert.equal(res.headers.get("location"), "/login", `${path} goes to the login page`);
 }
+for (const path of ["/api/state", "/api/account", "/api/admin/users"]) assert.equal((await get(path)).status, 401, path);
+const forged = await get("/api/state", { headers: { Cookie: "__Host-askesis=forged", "Cf-Access-Jwt-Assertion": "a.b.c" } });
+assert.equal(forged.status, 401, "a made-up session is refused");
+
+// Sign-in requests from another site are refused, and a wrong password gets nowhere.
+const post = (path, body, origin = SITE) => get(path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
+assert.equal((await post("/api/login", { username: "eric", password: "x" }, "https://evil.example")).status, 403);
+const wrong = await post("/api/login", { username: "nobody-here", password: "not a real password" });
+assert.equal(wrong.status, 400);
+assert.equal(wrong.headers.get("set-cookie"), null);
 console.log("live site verified");

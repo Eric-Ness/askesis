@@ -1,9 +1,7 @@
 // Gate G5: run the Worker locally with a fresh database and act as three
-// people: Eric (admin), Bob (invited) and a stranger. Checks invites, admin-only
-// actions, per-person data, habit editing, device keys and per-person nudges.
-//
-// Uses `wrangler dev` with DEV_SKIP_ACCESS=1 from cloud/.dev.vars, so the
-// signed-in email comes from an X-Dev-Email header instead of Cloudflare Access.
+// people: Eric (admin), Bob (added by Eric) and a stranger. Checks setup links,
+// sign-in, admin-only actions, per-person data, habit editing, device keys and
+// per-person nudges. Needs PEPPER in cloud/.dev.vars.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -17,11 +15,16 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const persist = mkdtempSync(join(tmpdir(), "askesis-e2e-"));
 const shell = process.platform === "win32";
 
-assert.match(readFileSync(join(cloud, ".dev.vars"), "utf8"), /DEV_SKIP_ACCESS=1/, "cloud/.dev.vars must turn on DEV_SKIP_ACCESS");
+assert.match(readFileSync(join(cloud, ".dev.vars"), "utf8"), /PEPPER=./, "cloud/.dev.vars needs a PEPPER");
 
 const migrate = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "askesis", "--local", "--persist-to", persist],
   { cwd: cloud, shell, encoding: "utf8", input: "y\n" });
 assert.equal(migrate.status, 0, `migrations failed:\n${migrate.stdout}\n${migrate.stderr}`);
+// Eric's account exists from the 0002 migration; give it a username and a setup link.
+const tool = spawnSync(process.execPath, ["../tools/setup-link.mjs", "eric", "--account", "admin@example.com", "--local", "--persist-to", persist, "--origin", BASE], { cwd: cloud, encoding: "utf8" });
+assert.equal(tool.status, 0, `setup link tool failed: ${tool.stderr}`);
+const ericCode = tool.stdout.trim().split("#")[1];
+assert.equal(spawnSync(process.execPath, ["../tools/setup-link.mjs", "x'--"], { cwd: cloud }).status, 1, "odd usernames are refused");
 
 const dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--persist-to", persist, "--test-scheduled"],
   { cwd: cloud, shell, stdio: "ignore" });
@@ -30,22 +33,22 @@ const stop = () => {
   else dev.kill("SIGTERM");
 };
 
-async function call(email, path, body, headers = {}) {
+// `who` is a session cookie, or null when signed out.
+async function call(who, path, body, headers = {}) {
   const res = await fetch(BASE + path, {
     method: body === undefined ? "GET" : "POST",
-    headers: { ...(email ? { "X-Dev-Email": email } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
+    headers: { ...(who ? { Cookie: who } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json", Origin: BASE }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
     redirect: "manual",
   });
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch { /* not JSON */ }
-  return { status: res.status, json, text };
+  return { status: res.status, json, text, res, cookie: res.headers.get("Set-Cookie")?.split(";")[0] };
 }
+const setup = async (code, password) => call(null, "/api/setup", { code, password });
 
-const ERIC = "admin@example.com";
-const BOB = "bob@example.com";
-const STRANGER = "stranger@example.com";
+const BOB = "bob";
 const today = (state) => state.days[state.now.slice(0, 10)] ?? { done: [], skipped: [] };
 
 try {
@@ -60,56 +63,84 @@ try {
   const manifest = await fetch(`${BASE}/public/manifest.webmanifest`);
   assert.equal((await manifest.json()).name, "Askesis");
 
-  // Strangers get nothing.
-  assert.equal((await call(STRANGER, "/api/state")).status, 403);
-  const page = await call(STRANGER, "/");
-  assert.equal(page.status, 403);
-  assert.match(page.text, /You need an invite/);
-  assert.match(page.text, /stranger@example\.com/);
-  // Email in the page is escaped.
-  assert.doesNotMatch((await call("<b>x</b>@example.com", "/")).text, /<b>x<\/b>/);
+  // Signed-out visitors only get the login page and the files it needs.
+  const home = await call(null, "/");
+  assert.deepEqual([home.status, home.res.headers.get("Location")], [302, "/login"]);
+  for (const path of ["/login", "/login.js", "/style.css", "/favicon.png", "/public/icon-192.png"]) assert.equal((await call(null, path)).status, 200, path);
+  for (const path of ["/app.js", "/sw.js", "/index.html"]) assert.equal((await call(null, path)).status, 302, path);
+  for (const cookie of [null, "__Host-askesis=", "__Host-askesis=guess"]) assert.equal((await call(cookie, "/api/state")).status, 401);
+  assert.equal((await call(null, "/api/admin/add", { username: "sneaky" })).status, 401);
 
-  // Eric is the admin.
+  // Eric sets his password with his link and is the admin.
+  assert.equal((await setup(ericCode, "short")).status, 400, "passwords need 10 characters");
+  assert.equal((await setup("guess", "long enough password")).status, 400);
+  const ericSetup = await setup(ericCode, "erics long password");
+  assert.equal(ericSetup.status, 200);
+  assert.equal(ericSetup.json.username, "eric");
+  assert.match(ericSetup.res.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Lax/);
+  assert.equal((await setup(ericCode, "erics long password")).status, 400, "a link works once");
+  const ERIC = ericSetup.cookie;
   let eric = await call(ERIC, "/api/state");
   assert.equal(eric.status, 200);
-  assert.equal(eric.json.me.admin, true);
+  assert.deepEqual([eric.json.me.admin, eric.json.me.username, eric.json.me.email], [true, "eric", "admin@example.com"]);
 
-  // Bob can't get in until invited; the invite ignores case.
-  assert.equal((await call(BOB, "/api/state")).status, 403);
-  const invited = await call(ERIC, "/api/admin/invite", { email: "  Bob@Example.COM " });
-  assert.equal(invited.status, 200);
-  assert.ok(invited.json.users.some((u) => u.email === BOB && !u.joined), "Bob is listed as invited");
-  assert.equal((await call(ERIC, "/api/admin/invite", { email: "not an email" })).status, 400);
+  // Eric adds Bob and hands him a setup link.
+  assert.equal((await call(ERIC, "/api/admin/add", { username: "Bad Name!" })).status, 400);
+  const added = await call(ERIC, "/api/admin/add", { username: " Bob " });
+  assert.equal(added.status, 200);
+  assert.match(added.json.link, /\/login#[A-Za-z0-9_-]{32}$/);
+  assert.ok(added.json.users.some((u) => u.username === BOB && !u.ready), "Bob is listed, not set up yet");
+  assert.equal((await call(ERIC, "/api/admin/add", { username: "bob" })).status, 400, "usernames are unique");
+  const bobSetup = await setup(added.json.link.split("#")[1], "bobs long password");
+  assert.equal(bobSetup.status, 200);
+  const BOB_COOKIE = bobSetup.cookie;
 
-  let bob = await call(BOB, "/api/state");
-  assert.equal(bob.status, 200, "Bob gets in after the invite");
+  let bob = await call(BOB_COOKIE, "/api/state");
+  assert.equal(bob.status, 200);
   assert.equal(bob.json.me.admin, false);
   assert.deepEqual(bob.json.habits, ["Read", "Exercise", "Meditate", "Journal", "Walk"], "Bob starts with the starter habits");
   assert.deepEqual(bob.json.settings.block, [], "Bob's block starts empty");
-  assert.ok((await call(ERIC, "/api/admin/users")).json.users.find((u) => u.email === BOB).joined, "Bob shows as joined");
+  assert.ok((await call(ERIC, "/api/admin/users")).json.users.find((u) => u.username === BOB).ready, "Bob shows as set up");
 
   // Only the admin can manage people.
-  assert.equal((await call(BOB, "/api/admin/invite", { email: "friend@example.com" })).status, 403);
-  assert.equal((await call(BOB, "/api/admin/users")).status, 403);
-  assert.equal((await call(BOB, "/api/admin/remove", { email: ERIC })).status, 403);
-  assert.equal((await call(ERIC, "/api/admin/remove", { email: ERIC })).status, 400, "the admin can't remove themselves");
+  const bobKey = BOB;
+  assert.equal((await call(BOB_COOKIE, "/api/admin/add", { username: "friend" })).status, 403);
+  assert.equal((await call(BOB_COOKIE, "/api/admin/users")).status, 403);
+  assert.equal((await call(BOB_COOKIE, "/api/admin/link", { key: "admin@example.com" })).status, 403);
+  assert.equal((await call(BOB_COOKIE, "/api/admin/remove", { key: "admin@example.com" })).status, 403);
+  assert.equal((await call(ERIC, "/api/admin/remove", { key: "admin@example.com" })).status, 400, "the admin can't remove themselves");
+
+  // Signing in, wrong passwords and requests from other sites.
+  const wrong = await call(null, "/api/login", { username: "bob", password: "not his password" });
+  const nobody = await call(null, "/api/login", { username: "nobody", password: "not his password" });
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.json.error, nobody.json.error, "doesn't say which usernames exist");
+  const bobAgain = await call(null, "/api/login", { username: "BOB", password: "bobs long password" });
+  assert.equal(bobAgain.status, 200);
+  assert.equal((await call(bobAgain.cookie, "/api/logout", {})).status, 200);
+  assert.equal((await call(bobAgain.cookie, "/api/state")).status, 401, "signing out ends that session");
+  assert.equal((await call(BOB_COOKIE, "/api/state")).status, 200, "and only that one");
+  for (const path of ["/api/login", "/api/setup", "/api/toggle", "/api/admin/add"]) {
+    assert.equal((await call(ERIC, path, {}, { Origin: "https://evil.example" })).status, 403, path);
+    assert.equal((await call(ERIC, path, {}, { "Content-Type": "text/plain" })).status, 403, path);
+  }
 
   // Bob edits his own habits.
-  assert.equal((await call(BOB, "/api/habits/add", { name: "Practice piano" })).status, 200);
-  assert.equal((await call(BOB, "/api/habits/add", { name: "practice PIANO" })).status, 400, "duplicate names are refused");
-  assert.match((await call(BOB, "/api/habits/add", { name: "" })).json.error, /needs a name/);
-  await call(BOB, "/api/toggle", { habit: "Read" });
-  bob = await call(BOB, "/api/habits/rename", { habit: "Read", name: "Reading" });
+  assert.equal((await call(BOB_COOKIE, "/api/habits/add", { name: "Practice piano" })).status, 200);
+  assert.equal((await call(BOB_COOKIE, "/api/habits/add", { name: "practice PIANO" })).status, 400, "duplicate names are refused");
+  assert.match((await call(BOB_COOKIE, "/api/habits/add", { name: "" })).json.error, /needs a name/);
+  await call(BOB_COOKIE, "/api/toggle", { habit: "Read" });
+  bob = await call(BOB_COOKIE, "/api/habits/rename", { habit: "Read", name: "Reading" });
   assert.ok(today(bob.json).done.includes("Reading"), "renaming keeps today's check mark");
-  bob = await call(BOB, "/api/habits/remove", { habit: "Walk" });
-  bob = await call(BOB, "/api/habits/move", { habit: "Practice piano", step: -1 });
+  bob = await call(BOB_COOKIE, "/api/habits/remove", { habit: "Walk" });
+  bob = await call(BOB_COOKIE, "/api/habits/move", { habit: "Practice piano", step: -1 });
   assert.deepEqual(bob.json.habits, ["Reading", "Exercise", "Meditate", "Practice piano", "Journal"]);
-  await call(BOB, "/api/toggle", { habit: "Practice piano" });
+  await call(BOB_COOKIE, "/api/toggle", { habit: "Practice piano" });
 
   // Bob can't use habits he doesn't have, even in his block.
-  assert.equal((await call(BOB, "/api/toggle", { habit: "PhD" })).status, 400);
-  assert.equal((await call(BOB, "/api/timer/start", { habit: "PhD" })).status, 400);
-  bob = await call(BOB, "/api/settings", { block: [{ habit: "Practice piano", minutes: 15 }, { habit: "PhD", minutes: 30 }] });
+  assert.equal((await call(BOB_COOKIE, "/api/toggle", { habit: "PhD" })).status, 400);
+  assert.equal((await call(BOB_COOKIE, "/api/timer/start", { habit: "PhD" })).status, 400);
+  bob = await call(BOB_COOKIE, "/api/settings", { block: [{ habit: "Practice piano", minutes: 15 }, { habit: "PhD", minutes: 30 }] });
   assert.deepEqual(bob.json.settings.block, [{ habit: "Practice piano", minutes: 15 }]);
 
   // Eric's data is untouched by Bob's.
@@ -121,20 +152,20 @@ try {
   const noKey = await call(null, "/api/device/notifications");
   assert.equal(noKey.status, 401);
   assert.equal((await call(null, "/api/device/notifications", undefined, { Authorization: "Bearer ask_wrong" })).status, 401);
-  const bobDevice = await call(BOB, "/api/devices/add", { name: "Bob's PC" });
+  const bobDevice = await call(BOB_COOKIE, "/api/devices/add", { name: "Bob's PC" });
   const ericDevice = await call(ERIC, "/api/devices/add", { name: "Eric's PC" });
   assert.match(bobDevice.json.key, /^ask_[A-Za-z0-9_-]{43}$/);
   const poll = async (key) => call(null, "/api/device/notifications", undefined, { Authorization: `Bearer ${key}` });
   assert.equal((await poll(bobDevice.json.key)).json.email, BOB);
   assert.deepEqual((await poll(bobDevice.json.key)).json.events, []);
 
-  await call(BOB, "/api/notify/test", {});
+  await call(BOB_COOKIE, "/api/notify/test", {});
   assert.deepEqual((await poll(bobDevice.json.key)).json.events, [{ kind: "test" }], "Bob's PC gets Bob's test");
   assert.deepEqual((await poll(bobDevice.json.key)).json.events, [], "each notification is collected once");
   assert.deepEqual((await poll(ericDevice.json.key)).json.events, [], "Eric's PC doesn't get Bob's test");
 
   // The minute-by-minute check nudges Bob, and only Bob.
-  await call(BOB, "/api/settings", { block_start: "00:00", nudge_until: "23:59", block_days: [0, 1, 2, 3, 4, 5, 6],
+  await call(BOB_COOKIE, "/api/settings", { block_start: "00:00", nudge_until: "23:59", block_days: [0, 1, 2, 3, 4, 5, 6],
     block: [{ habit: "Practice piano", minutes: 15 }, { habit: "Journal", minutes: 5 }] });
   // Piano is already checked off today, so the nudge should be for Journal.
   assert.equal((await fetch(`${BASE}/__scheduled`)).status, 200);
@@ -144,26 +175,40 @@ try {
 
   // Web push subscriptions belong to whoever turned them on.
   const sub = { endpoint: "https://push.example.invalid/bob-1", keys: { p256dh: "BPk", auth: "x" }, label: "Bob's phone" };
-  assert.equal((await call(BOB, "/api/push/subscribe", sub)).json.account.push.length, 1);
+  assert.equal((await call(BOB_COOKIE, "/api/push/subscribe", sub)).json.account.push.length, 1);
   assert.equal((await call(ERIC, "/api/account")).json.push.length, 0);
-  assert.equal((await call(BOB, "/api/push/subscribe", { endpoint: "http://insecure.example/x", keys: sub.keys })).status, 400);
+  assert.equal((await call(BOB_COOKIE, "/api/push/subscribe", { endpoint: "http://insecure.example/x", keys: sub.keys })).status, 400);
 
   // Removing a device key locks it out.
-  await call(BOB, "/api/devices/remove", { id: bobDevice.json.account.devices[0].id });
+  await call(BOB_COOKIE, "/api/devices/remove", { id: bobDevice.json.account.devices[0].id });
   assert.equal((await poll(bobDevice.json.key)).status, 401);
   // Bob can't remove Eric's device.
-  await call(BOB, "/api/devices/remove", { id: ericDevice.json.account.devices[0].id });
+  await call(BOB_COOKIE, "/api/devices/remove", { id: ericDevice.json.account.devices[0].id });
   assert.equal((await poll(ericDevice.json.key)).status, 200);
 
-  // Removing Bob removes his account and data.
-  await call(BOB, "/api/devices/add", { name: "Second PC" });
-  const removed = await call(ERIC, "/api/admin/remove", { email: BOB });
-  assert.ok(!removed.json.users.some((u) => u.email === BOB));
-  assert.equal((await call(BOB, "/api/state")).status, 403);
-  await call(ERIC, "/api/admin/invite", { email: BOB });
-  bob = await call(BOB, "/api/state");
-  assert.ok(!bob.json.habits.includes("Practice piano"), "a re-invited person starts fresh");
-  assert.equal((await call(BOB, "/api/account")).json.devices.length, 0, "their old devices are gone");
+  // A new setup link replaces a forgotten password and signs out every device.
+  const reset = await call(ERIC, "/api/admin/link", { key: bobKey });
+  assert.equal((await setup(reset.json.link.split("#")[1], "bobs newer password")).status, 200);
+  assert.equal((await call(BOB_COOKIE, "/api/state")).status, 401, "old devices are signed out");
+  assert.equal((await call(null, "/api/login", { username: "bob", password: "bobs long password" })).status, 400, "the old password is dead");
+  const BOB2 = (await call(null, "/api/login", { username: "bob", password: "bobs newer password" })).cookie;
+  assert.ok((await call(BOB2, "/api/state")).json.habits.includes("Practice piano"), "his work is kept");
+
+  // Guessing is cut off, even in parallel, while signed-in devices carry on.
+  await Promise.all(Array.from({ length: 12 }, (_, i) => call(null, "/api/login", { username: "eric", password: `guess number ${i}` })));
+  assert.match((await call(null, "/api/login", { username: "eric", password: "erics long password" })).json.error, /Too many/);
+  assert.equal((await call(ERIC, "/api/state")).status, 200);
+
+  // Removing Bob removes his account, sessions and data.
+  await call(BOB2, "/api/devices/add", { name: "Second PC" });
+  const removed = await call(ERIC, "/api/admin/remove", { key: bobKey });
+  assert.ok(!removed.json.users.some((u) => u.username === BOB));
+  assert.equal((await call(BOB2, "/api/state")).status, 401);
+  const readded = await call(ERIC, "/api/admin/add", { username: "bob" });
+  const BOB3 = (await setup(readded.json.link.split("#")[1], "bobs third password")).cookie;
+  bob = await call(BOB3, "/api/state");
+  assert.ok(!bob.json.habits.includes("Practice piano"), "someone added again starts fresh");
+  assert.equal((await call(BOB3, "/api/account")).json.devices.length, 0, "their old devices are gone");
 
   console.log("multi-user e2e verified");
 } finally {

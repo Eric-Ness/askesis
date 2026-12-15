@@ -1,14 +1,17 @@
 // Askesis on Cloudflare: serves the tracker page and API for everyone with an
 // account, and runs the nudge rules for each of them every minute.
 //
-// Who's who: Cloudflare Access signs people in and the Worker reads their email
-// from Access's token. Only invited emails get an account. The Windows tray app
-// skips Access (see /api/device/ below) and signs in with its own device key.
+// Who's who: people sign in with a username and password (auth.js). The admin
+// adds people and hands them one-time setup links. The Windows tray app signs in
+// with its own device key (see /api/device/ below).
+//
+// Accounts are keyed by `users.email`: an email for accounts from before
+// usernames, the username for everyone added since.
 //
 // Notifications go out two ways: web push straight to browsers and phones, and
 // an outbox the tray apps collect from every 20 seconds.
 import * as core from "./core.js";
-import { accessEmail } from "./access.js";
+import { CLEAR, Problem, setUp, setupLink, signIn, signOut, whoIs } from "./auth.js";
 import { b64urlEncode, notificationFor, sendPush } from "./push.js";
 
 // Tray notifications older than this are dropped rather than shown late.
@@ -20,37 +23,26 @@ const nowIso = () => new Date().toISOString();
 
 // ---------- People ----------
 
-async function signedInEmail(request, env) {
-  // DEV_SKIP_ACCESS only ever comes from .dev.vars, for `wrangler dev` on this PC.
-  if (env.DEV_SKIP_ACCESS === "1") return (request.headers.get("X-Dev-Email") || "admin@example.com").toLowerCase();
-  return accessEmail(request, env).catch(() => null);
-}
-
 const admins = (env) => (env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 const isAdmin = (env, email) => admins(env).includes(email);
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME = /^[a-z0-9][a-z0-9._-]{1,29}$/;
 
-// Finds the person's account, finishing it on their first sign-in. Returns null if they aren't invited.
-async function account(env, email, request) {
-  let user = await env.DB.prepare("SELECT email, joined, last_seen FROM users WHERE email = ?").bind(email).first();
-  if (!user && isAdmin(env, email)) {
-    await env.DB.prepare("INSERT OR IGNORE INTO users (email, created) VALUES (?, ?)").bind(email, nowIso()).run();
-    user = { email, joined: null, last_seen: null };
-  }
+// The signed-in person, or null.
+async function signedIn(request, env) {
+  const user = await whoIs(request, env);
   if (!user) return null;
-  if (!user.joined) {
-    // First sign-in: start their tracker in the time zone Cloudflare places them in.
-    const data = core.newData(request.cf?.timezone);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE users SET joined = ? WHERE email = ?").bind(nowIso(), email),
-      env.DB.prepare("INSERT OR IGNORE INTO user_state (email, data, version) VALUES (?, ?, 1)").bind(email, JSON.stringify(data)),
-    ]);
-  } else if (!user.last_seen || Date.now() - Date.parse(user.last_seen) > 10 * 60000) {
-    await env.DB.prepare("UPDATE users SET last_seen = ? WHERE email = ?").bind(nowIso(), email).run();
+  if (!user.last_seen || Date.now() - Date.parse(user.last_seen) > 10 * 60000) {
+    await env.DB.prepare("UPDATE users SET last_seen = ? WHERE email = ?").bind(nowIso(), user.email).run();
   }
-  return { email, admin: isAdmin(env, email) };
+  return { email: user.email, username: user.username, admin: isAdmin(env, user.email) };
 }
+
+// First password: start their tracker in the time zone Cloudflare places them in.
+const welcome = (env, request) => (email) => env.DB.batch([
+  env.DB.prepare("UPDATE users SET joined = ? WHERE email = ? AND joined IS NULL").bind(nowIso(), email),
+  env.DB.prepare("INSERT OR IGNORE INTO user_state (email, data, version) VALUES (?, ?, 1)").bind(email, JSON.stringify(core.newData(request.cf?.timezone))),
+]);
 
 // ---------- Tracker data ----------
 
@@ -116,7 +108,7 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// The tray app's own API. Access skips this path, so the device key is the only way in.
+// The tray app's own API. It has no sign-in cookie, so the device key is the only way in.
 async function handleDevice(request, env, url) {
   const match = /^Bearer\s+(\S+)$/.exec(request.headers.get("Authorization") ?? "");
   const device = match && await env.DB.prepare("SELECT id, email, outbox_cursor FROM devices WHERE token_hash = ?")
@@ -145,8 +137,9 @@ async function handleDevice(request, env, url) {
 
 // ---------- Page API ----------
 
-const json = (payload, status = 200) =>
-  new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const json = (payload, status = 200, cookie) => new Response(JSON.stringify(payload), {
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) },
+});
 
 const validMinutes = (value) => (Number.isInteger(value) && value > 0 && value <= 180 ? value : undefined);
 
@@ -176,24 +169,32 @@ async function accountView(env, me) {
   };
 }
 
-async function handleAdmin(env, me, path, body) {
+async function handleAdmin(env, me, path, body, origin) {
   if (!me.admin) return json({ error: "only the admin can do that" }, 403);
-  if (path === "/api/admin/users") {
-    const { results } = await env.DB.prepare("SELECT email, invited_by, created, joined, last_seen FROM users ORDER BY created").all();
-    return json({ users: results.map((u) => ({ ...u, admin: isAdmin(env, u.email) })) });
+  const people = async (extra = {}) => {
+    const { results } = await env.DB.prepare("SELECT email, username, created, joined, last_seen, hash IS NOT NULL AS ready FROM users ORDER BY created").all();
+    return json({ ...extra, users: results.map((u) => ({ key: u.email, username: u.username, created: u.created, joined: u.joined, last_seen: u.last_seen, ready: Boolean(u.ready), admin: isAdmin(env, u.email) })) });
+  };
+  if (path === "/api/admin/users") return people();
+  if (path === "/api/admin/add") {
+    const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+    if (!USERNAME.test(username)) return json({ error: "Use 2 to 30 letters, numbers, dots or dashes for the username." }, 400);
+    const taken = await env.DB.prepare("SELECT 1 FROM users WHERE username = ?1 OR email = ?1").bind(username).first();
+    if (taken) return json({ error: "That username is taken." }, 400);
+    await env.DB.prepare("INSERT INTO users (email, username, invited_by, created) VALUES (?, ?, ?, ?)").bind(username, username, me.email, nowIso()).run();
+    return people({ link: await setupLink(env, username, origin), for: username });
   }
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!EMAIL.test(email) || email.length > 254) return json({ error: "That doesn't look like an email address." }, 400);
-  if (path === "/api/admin/invite") {
-    await env.DB.prepare("INSERT OR IGNORE INTO users (email, invited_by, created) VALUES (?, ?, ?)").bind(email, me.email, nowIso()).run();
-    return handleAdmin(env, me, "/api/admin/users", {});
-  }
+  const key = typeof body.key === "string" ? body.key : "";
+  const user = await env.DB.prepare("SELECT email, username FROM users WHERE email = ?").bind(key).first();
+  if (!user?.username) return json({ error: "No such person." }, 400);
+  // A new link is also how a forgotten password is replaced.
+  if (path === "/api/admin/link") return people({ link: await setupLink(env, user.email, origin), for: user.username });
   if (path === "/api/admin/remove") {
-    if (isAdmin(env, email)) return json({ error: "The admin account can't be removed." }, 400);
+    if (isAdmin(env, user.email)) return json({ error: "The admin account can't be removed." }, 400);
     // Delete children first so this works whether or not foreign keys cascade.
-    await env.DB.batch(["outbox", "push_subscriptions", "devices", "user_state", "users"].map((table) =>
-      env.DB.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email)));
-    return handleAdmin(env, me, "/api/admin/users", {});
+    await env.DB.batch(["sessions", "setup_codes", "outbox", "push_subscriptions", "devices", "user_state", "users"].map((table) =>
+      env.DB.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(user.email)));
+    return people();
   }
   return json({ error: "not found" }, 404);
 }
@@ -206,17 +207,22 @@ async function handleApi(request, env, url, me, ctx) {
     return json(view(data, now, me));
   }
   if (request.method === "GET" && url.pathname === "/api/account") return json(await accountView(env, me));
-  if (request.method === "GET" && url.pathname === "/api/admin/users") return handleAdmin(env, me, url.pathname, {});
+  if (request.method === "GET" && url.pathname === "/api/admin/users") return handleAdmin(env, me, url.pathname, {}, url.origin);
 
   if (request.method !== "POST") return json({ error: "not found" }, 404);
   let body;
   try {
-    body = await request.json();
+    body = (await request.json()) ?? {};
   } catch {
     return json({ error: "bad json" }, 400);
   }
+  if (typeof body !== "object") return json({ error: "bad json" }, 400);
 
-  if (url.pathname.startsWith("/api/admin/")) return handleAdmin(env, me, url.pathname, body);
+  if (url.pathname === "/api/logout") {
+    await signOut(request, env);
+    return json({ ok: true }, 200, CLEAR);
+  }
+  if (url.pathname.startsWith("/api/admin/")) return handleAdmin(env, me, url.pathname, body, url.origin);
 
   // Windows tray apps. The key is shown once; only its hash is stored.
   if (url.pathname === "/api/devices/add") {
@@ -292,35 +298,42 @@ async function handleApi(request, env, url, me, ctx) {
   }
 }
 
-function notInvitedPage(email) {
-  const safe = email.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Askesis</title><link rel="stylesheet" href="/style.css"></head><body><main class="page"><header class="masthead"><h1>Askesis</h1></header>
-<section class="now"><p class="habit">You need an invite</p><p class="sub">You're signed in as ${safe}, but that email doesn't have an Askesis account yet.
-Ask whoever runs Askesis to invite this address, then come back.</p>
-<div class="actions"><a class="button" href="/cdn-cgi/access/logout">Sign out</a></div></section></main></body></html>`,
-  { status: 403, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+// What can be fetched without signing in: the login page and what it needs. Files under /public/ are
+// open too, because phones fetch them without cookies when installing the app. None of it holds anyone's data.
+const OPEN = ["/login", "/login.js", "/style.css", "/favicon.png"];
+
+async function handleLogin(request, env, url) {
+  try {
+    const body = await request.json();
+    if (url.pathname === "/api/login") return json({ ok: true }, 200, await signIn(request, env, body));
+    const { username, cookie } = await setUp(request, env, body, welcome(env, request));
+    return json({ username }, 200, cookie);
+  } catch (error) {
+    if (error instanceof Problem) return json({ error: error.message }, 400);
+    if (error instanceof SyntaxError) return json({ error: "bad json" }, 400);
+    throw error;
+  }
 }
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    // The install manifest and icons don't need a sign-in; phones fetch them without cookies.
-    if (url.pathname.startsWith("/public/")) return env.ASSETS.fetch(request);
     if (url.pathname.startsWith("/api/device/")) return handleDevice(request, env, url);
-
-    if (env.DEV_SKIP_ACCESS !== "1" && (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD)) {
-      return new Response("Askesis is waiting for Cloudflare Access to be set up.", { status: 503 });
+    if (!env.PEPPER) return new Response("Askesis isn't set up yet.", { status: 503 });
+    if (request.method === "GET" && (url.pathname.startsWith("/public/") || OPEN.includes(url.pathname))) return env.ASSETS.fetch(request);
+    if (request.method === "POST") {
+      // Only Askesis's own pages may make changes.
+      if (request.headers.get("Origin") !== url.origin || !request.headers.get("Content-Type")?.startsWith("application/json")) {
+        return json({ error: "not allowed" }, 403);
+      }
+      if (Number(request.headers.get("Content-Length") ?? 0) > 20000) return json({ error: "too big" }, 413);
+      if (url.pathname === "/api/login" || url.pathname === "/api/setup") return handleLogin(request, env, url);
     }
-    const email = await signedInEmail(request, env);
-    if (!email) return new Response("Not signed in.", { status: 403 });
-    const me = await account(env, email, request);
+    const me = await signedIn(request, env);
     if (!me) {
-      if (url.pathname.startsWith("/api/")) return json({ error: "not invited" }, 403);
-      // The not-invited page needs the stylesheet.
-      if (url.pathname === "/style.css") return env.ASSETS.fetch(request);
-      return notInvitedPage(email);
+      if (url.pathname.startsWith("/api/")) return json({ error: "Please sign in." }, 401);
+      return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
     }
 
     // Links from notification buttons.
@@ -338,7 +351,13 @@ export default {
   },
 
   async scheduled(_controller, env, ctx) {
-    const { results } = await env.DB.prepare("SELECT email FROM users WHERE joined IS NOT NULL").all();
+    const now = Date.now();
+    const [{ results }] = await env.DB.batch([
+      env.DB.prepare("SELECT email FROM users WHERE joined IS NOT NULL"),
+      env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now),
+      env.DB.prepare("DELETE FROM setup_codes WHERE expires < ?").bind(now),
+      env.DB.prepare("DELETE FROM attempts WHERE resets < ?").bind(now),
+    ]);
     // One person's bad data shouldn't stop everyone else's nudges.
     await Promise.all(results.map(({ email }) => update(env, email).catch((error) => console.error(email, error))));
   },

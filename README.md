@@ -6,17 +6,23 @@ Each person has their own account at https://akesisapp.com with their own habits
 
 The tracker page has your habits in a weekly grid, like a paper habit sheet. Click a cell to check it off. Any habit can be timed with its ▶ button, and a running timer can be paused and resumed.
 
-## Inviting someone
+## Adding someone
 
-Only invited people can use Askesis. As the admin, open **People** at the bottom of the tracker page, type their email address and click **Invite**.
+Everyone signs in with a username and password. Only people the admin adds can use Askesis.
 
-Then tell them to go to https://akesisapp.com and enter that email. Cloudflare emails them a one-time code; they type it in, and their account is set up on the spot. A sign-in lasts a month on each device.
+As the admin, open **People** at the bottom of the tracker page, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://akesisapp.com with the username and password, and stay signed in for 60 days on each device.
 
 New accounts start with five habits (Read, Exercise, Meditate, Journal, Walk) and an empty daily block, so there are no nudges until they choose some. Each person changes their own habits under **Your habits** and their block under **Daily block**.
 
-**People** also shows who has joined and when they were last on. **Remove** deletes that person's account and all of their tracker data. An invite that hasn't been used yet can be cancelled the same way.
+If someone forgets their password, click **New setup link** next to them. Using it sets a new password and signs out all their devices; their habits and history are kept. **Remove** deletes that person's account and all of their tracker data.
 
-Anyone who isn't invited can still get a sign-in code, but after signing in they only see a page saying they need an invite.
+If the admin forgets their own password, run this from the `askesis` folder and open the link it prints:
+
+```powershell
+node tools/setup-link.mjs eric --account admin@example.com
+```
+
+Passwords are stored only as hashes mixed with the `PEPPER` secret. Repeated wrong guesses are blocked for 15 minutes.
 
 ## Notifications
 
@@ -76,7 +82,7 @@ Open **Daily block** on the tracker page to change the start time and days, and 
 ## How it's put together
 
 - **Cloudflare.** A Worker in `cloud/` serves the page and API, keeps everyone's data in a D1 database and runs the nudge rules for each person every minute. Nudges go out by web push (`cloud/src/push.js`, received by `web/sw.js`) and through an outbox the Windows apps collect from every 20 seconds.
-- **Sign-in.** Cloudflare Access emails the sign-in code. The Worker checks Access's signed token on every request, reads the email from it and only lets invited emails in. Paths under `/public/` (icons and the phone install file) and `/api/device/` (the Windows app, which uses its own key) skip Access.
+- **Sign-in.** Usernames, passwords and sessions are in `cloud/src/auth.js`. A session is a random token in an HttpOnly cookie; only its hash is stored. The login page, its files, `/public/` (icons and the phone install file) and `/api/device/` (the Windows app, which uses its own key) need no session. Accounts are keyed by `users.email`, which holds an email for accounts from before usernames and the username for everyone added since.
 - **Local.** If the tray app isn't connected to an account, it runs everything itself for one person: the page at http://127.0.0.1:8730, the nudge rules and the data in `%APPDATA%\Askesis\data.json`.
 
 The nudge rules exist twice, in `askesis/core.py` and `cloud/src/core.js`. The tests in `tests/` and `cloud/test/` cover the same cases, so change both together.
@@ -92,11 +98,7 @@ npx wrangler deploy
 
 Web push needs a key pair. `node ../tools/make_vapid_keys.mjs` makes one, stores the private half as the `VAPID_PRIVATE_KEY` secret without printing it, and prints the public half for `VAPID_PUBLIC_KEY` in `wrangler.jsonc`. A new pair turns off notifications on every device until they're turned on again.
 
-The Worker refuses every request until Access is set up. In the Cloudflare dashboard, under Zero Trust > Access controls > Applications:
-
-1. A self-hosted application for `akesisapp.com` with one **Allow** policy that includes **Everyone**. Askesis decides who's invited. The session duration is 1 month.
-2. A second self-hosted application for `akesisapp.com/public` and `akesisapp.com/api/device` with one **Bypass** policy that includes **Everyone**.
-3. The team domain (for example `https://yourteam.cloudflareaccess.com`) and the first application's **AUD tag** go in `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `cloud/wrangler.jsonc`. `ADMIN_EMAILS` lists who can invite people.
+The Worker refuses everything except the Windows app until the `PEPPER` secret is set: `npx wrangler secret put PEPPER`, with a long random value. Changing it breaks every password, so everyone would need a new setup link. `ADMIN_EMAILS` in `wrangler.jsonc` lists the account keys that can add people. The first admin gets their setup link from `tools/setup-link.mjs`.
 
 ## Tests
 
@@ -107,4 +109,4 @@ cd cloud; node --test
 
 `tools/gates/` has the larger checks: the push encryption against Node's own crypto, the database migration, and a run of the Worker on this PC as three different people (`check-multiuser-e2e.mjs`).
 
-To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `DEV_SKIP_ACCESS=1` in `cloud/.dev.vars`. Requests then sign in as whatever email is in an `X-Dev-Email` header. That file is git-ignored and never deployed.
+To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars`, and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.

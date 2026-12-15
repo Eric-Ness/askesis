@@ -10,9 +10,10 @@ const section = (heading) => {
   return readme.slice(start, end < 0 ? undefined : end);
 };
 
-const invite = section("Inviting someone");
-assert.match(invite, /People/, "inviting points to the People panel");
-assert.match(invite, /code/i, "inviting explains the emailed sign-in code");
+const invite = section("Adding someone");
+assert.match(invite, /People/, "adding people points to the People panel");
+assert.match(invite, /setup link/i, "adding people explains setup links");
+assert.match(invite, /forg/i, "covers forgotten passwords");
 
 const notifications = section("Notifications");
 for (const device of ["iPhone", "Android", "Mac", "Windows app"]) assert.match(notifications, new RegExp(device), `notifications cover ${device}`);

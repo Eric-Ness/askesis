@@ -39,6 +39,10 @@ async function request(path, body) {
   const res = await fetch(path, body === undefined
     ? { cache: "no-store" }
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.status === 401) {
+    location.replace("/login");
+    throw new Error("signed out");
+  }
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     showError(payload?.error ?? `Something went wrong (${res.status}). Try again.`);
@@ -78,7 +82,7 @@ function render() {
   $("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   if (state.me) {
     $("account").hidden = false;
-    $("me").textContent = state.me.email;
+    $("me").textContent = state.me.username ?? state.me.email;
   }
   renderNow(now);
   renderGrid(now);
@@ -573,29 +577,61 @@ $("add-device-form").addEventListener("submit", async (event) => {
 // ---------- People (admin) ----------
 
 async function loadPeople() {
-  renderPeople((await request("/api/admin/users")).users);
+  renderPeople(await request("/api/admin/users"));
 }
 
-function renderPeople(users) {
-  $("people-list").replaceChildren(...users.map((u) => el("li", {},
-    el("div", {},
-      el("strong", {}, u.email),
-      el("span", { class: "hint" }, u.admin ? "Admin" : u.joined
-        ? `Joined ${new Date(u.joined).toLocaleDateString()}${u.last_seen ? `, last here ${new Date(u.last_seen).toLocaleDateString()}` : ""}`
-        : "Invited, hasn't signed in yet")),
-    u.admin ? null : el("button", {
-      type: "button", class: "quiet",
-      onclick: async () => {
-        const what = u.joined ? `Remove ${u.email}? Their account and all their tracker data are deleted.` : `Cancel the invite for ${u.email}?`;
-        if (window.confirm(what)) renderPeople((await request("/api/admin/remove", { email: u.email })).users);
-      },
-    }, u.joined ? "Remove" : "Cancel invite"))));
+// Shows a fresh setup link once, to copy and send.
+function showLink(result) {
+  const box = $("new-link");
+  box.hidden = !result.link;
+  if (!result.link) return;
+  box.replaceChildren(
+    el("p", {}, el("strong", {}, `Setup link for ${result.for}. Send it privately; it works once, for 3 days.`)),
+    el("code", { class: "key" }, result.link),
+    el("div", { class: "actions" },
+      el("button", {
+        type: "button",
+        onclick: async (e) => { try { await navigator.clipboard.writeText(result.link); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select and copy it"; } },
+      }, "Copy link"),
+      el("button", { type: "button", class: "quiet", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "Done")),
+  );
+}
+
+function renderPeople(result) {
+  showLink(result);
+  $("people-list").replaceChildren(...result.users.map((u) => {
+    const name = u.username ?? u.key;
+    const status = !u.username ? "Needs a username: run tools/setup-link.mjs for this account"
+      : !u.ready ? "Hasn't used their setup link yet"
+        : `${u.admin ? "Admin. " : ""}${u.last_seen ? `Last here ${new Date(u.last_seen).toLocaleDateString()}` : "Set up"}`;
+    return el("li", {},
+      el("div", {}, el("strong", {}, name), el("span", { class: "hint" }, status)),
+      el("div", { class: "actions" },
+        u.username ? el("button", {
+          type: "button", class: "quiet",
+          onclick: async () => {
+            const what = u.ready ? `Make a new setup link for ${name}? Their current password stops working once they use it, and their devices are signed out.` : `Make a new setup link for ${name}? The old one stops working.`;
+            if (window.confirm(what)) renderPeople(await request("/api/admin/link", { key: u.key }));
+          },
+        }, "New setup link") : null,
+        u.admin ? null : el("button", {
+          type: "button", class: "quiet",
+          onclick: async () => {
+            if (window.confirm(`Remove ${name}? Their account and all their tracker data are deleted.`)) renderPeople(await request("/api/admin/remove", { key: u.key }));
+          },
+        }, "Remove")));
+  }));
 }
 
 $("invite-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  renderPeople((await request("/api/admin/invite", { email: event.target.email.value })).users);
+  renderPeople(await request("/api/admin/add", { username: event.target.username.value }));
   event.target.reset();
+});
+
+$("sign-out").addEventListener("click", async () => {
+  await request("/api/logout", {}).catch(() => {});
+  location.replace("/login");
 });
 
 if (pushSupported) navigator.serviceWorker.register("/sw.js").catch(() => {});
