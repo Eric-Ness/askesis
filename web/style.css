@@ -29,6 +29,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Display rules below must never beat the hidden attribute. */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -279,4 +281,127 @@ button.link { border: 0; background: none; padding: 0; min-height: 0; color: inh
 #login { display: grid; gap: 14px; max-width: 380px; }
 #login label { display: grid; gap: 4px; font-weight: 600; }
 #login input { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--paper); font: inherit; font-size: 16px; color: inherit; }
-#login [hidden] { display: none; }
+
+/* ---------- Sidebar app ---------- */
+:root { --side: #1f2d4a; --side-ink: #fffdf8; --side-soft: #c9d1e4; --focus-bg: #1f2d4a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --side: #10172a; --focus-bg: #0d1322; }
+}
+.app { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.sidebar {
+  flex: 1 1 220px;
+  max-width: 260px;
+  background: var(--side);
+  color: var(--side-ink);
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.brand { margin: 0 12px 18px; font-family: Georgia, "Times New Roman", serif; font-size: 1.75rem; font-weight: 600; }
+.nav { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.nav a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--side-ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.nav a:hover { background: rgba(255, 253, 248, 0.08); }
+.nav a[aria-current="page"] { background: rgba(255, 253, 248, 0.16); }
+.nav .count { font-size: 0.8rem; font-weight: 400; color: var(--side-soft); font-variant-numeric: tabular-nums; }
+.sidebar .account { margin: auto 12px 0; padding-top: 16px; color: var(--side-soft); }
+.sidebar .account .link { color: var(--side-ink); }
+
+.main { flex: 999 1 560px; min-width: 0; padding: 32px clamp(16px, 3vw, 40px) 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
+.main > * { min-width: 0; }
+.topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.topbar h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 2.4rem; font-weight: 600; line-height: 1.1; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.view.settings { padding: 20px 24px; }
+.view.settings > form, .view.settings > .panel-body { margin-top: 0; }
+
+/* Timer chip in the header. */
+.chip { display: flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 6px 6px 8px; }
+.chip-open { display: flex; gap: 10px; align-items: center; border: 0; background: none; padding: 6px 8px; min-height: 40px; }
+.chip-open .js-clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+button.small { padding: 6px 12px; min-height: 36px; }
+
+/* Today checklist. */
+.checklist { display: grid; gap: 20px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+.card h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
+.check-list { list-style: none; margin: 0; padding: 0; }
+.check-row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.check-row:last-child { border-bottom: 0; }
+.check-text { flex: 1; min-width: 0; display: grid; }
+.check-text strong { font-size: 1.05rem; }
+.tick-button { border: 0; background: none; padding: 0; min-height: 44px; min-width: 44px; display: grid; place-items: center; }
+.tick { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 0.95rem; color: var(--paper); }
+.tick.on { background: var(--gold); border-color: var(--gold); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.tile { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); text-align: left; font-weight: 600; }
+.tile.on { background: var(--today); }
+.tile .tick { width: 26px; height: 26px; flex: none; }
+
+/* Week grid: a progress column. */
+.grid .week-col { width: 130px; padding: 0 16px 0 8px; }
+.progress { display: flex; align-items: center; gap: 8px; }
+.progress .bar { flex: 1; height: 8px; }
+.progress .bar > span { display: block; height: 100%; background: var(--gold); border-radius: 4px; }
+.progress .hint { font-size: 0.8rem; width: 2.2em; }
+
+/* Focus mode. */
+body.focusing { overflow: hidden; }
+.focus {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--focus-bg);
+  color: #fffdf8;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: max(20px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) max(20px, env(safe-area-inset-bottom));
+}
+.focus-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.focus-top .brand { margin: 0; font-size: 1.4rem; }
+.focus button { color: #fffdf8; }
+.focus button.ghost, .focus button.quiet { background: transparent; border: 1px solid rgba(255, 253, 248, 0.35); color: #fffdf8; }
+.focus button.primary { background: #e0b14d; border-color: #e0b14d; color: #1f2d4a; min-width: 140px; }
+.focus-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; padding: 24px 0; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.steps li { padding: 6px 14px; border-radius: 999px; color: #c9d1e4; font-weight: 600; }
+.steps li.done { background: rgba(255, 253, 248, 0.08); }
+.steps li.current { background: #e0b14d; color: #1f2d4a; }
+.focus-label { margin: 0; color: #c9d1e4; font-weight: 600; }
+.focus-habit { margin: -12px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(2.2rem, 6vw, 4rem); font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; }
+.ring { position: relative; width: min(300px, 70vw); aspect-ratio: 1; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: rgba(255, 253, 248, 0.12); stroke-width: 16; }
+.ring-fill { fill: none; stroke: #e0b14d; stroke-width: 16; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.ring-text { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; color: #c9d1e4; }
+.ring-clock { font-size: clamp(3rem, 12vw, 4.5rem); font-weight: 700; color: #fffdf8; font-variant-numeric: tabular-nums; line-height: 1; }
+.focus-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.focus-actions button { min-height: 52px; padding: 0 22px; font-size: 1.05rem; }
+.focus-next { margin: 0; color: #c9d1e4; }
+@media (prefers-reduced-motion: reduce) { .ring-fill { transition: none; } }
+
+/* Phones: the sidebar becomes a bar across the top. */
+@media (max-width: 760px) {
+  .sidebar { max-width: none; flex-basis: 100%; padding: 14px 12px 10px; gap: 6px; }
+  .brand { margin: 0 6px 4px; font-size: 1.4rem; }
+  .nav { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+  .nav a { white-space: nowrap; min-height: 40px; }
+  .nav .count { display: none; }
+  .sidebar .account { margin: 4px 6px 0; padding-top: 0; font-size: 0.85rem; }
+  .main { padding-top: 20px; }
+  .topbar h1 { font-size: 1.9rem; }
+  .check-row { flex-wrap: wrap; }
+  .check-row > button:last-child:not(.tick-button) { margin-left: 58px; }
+}

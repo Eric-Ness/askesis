@@ -14,18 +14,37 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="page">
-    <header class="masthead">
-      <h1>Askesis</h1>
-      <p class="today" id="today"></p>
-      <p class="account" id="account" hidden><span id="me"></span> · <button type="button" class="link" id="sign-out">Sign out</button></p>
+<div class="app">
+  <nav class="sidebar" aria-label="Main">
+    <p class="brand">Askesis</p>
+    <ul class="nav" id="nav">
+      <li><a href="#today" data-view="today">Today <span class="count" id="nav-today"></span></a></li>
+      <li><a href="#week" data-view="week">This week</a></li>
+      <li><a href="#habits" data-view="habits">Habits <span class="count" id="nav-habits"></span></a></li>
+      <li><a href="#block" data-view="block">Daily block <span class="count" id="nav-block"></span></a></li>
+      <li id="nav-notify-item" hidden><a href="#notifications" data-view="notifications">Notifications</a></li>
+      <li id="nav-people-item" hidden><a href="#people" data-view="people">People</a></li>
+    </ul>
+    <p class="account" id="account" hidden><span id="me"></span> · <button type="button" class="link" id="sign-out">Sign out</button></p>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="view-title">This week</h1>
+        <p class="today" id="today"></p>
+      </div>
+      <div class="chip" id="chip" hidden></div>
     </header>
 
     <p class="error" id="error" role="alert" hidden></p>
 
-    <section class="now" id="now" aria-live="polite"></section>
+    <section class="view" data-view="today" hidden>
+      <div class="now" id="now" aria-live="polite"></div>
+      <div class="checklist" id="checklist"></div>
+    </section>
 
-    <section class="week">
+    <section class="view" data-view="week" hidden>
       <div class="week-head">
         <h2 id="week-label">This week</h2>
         <div class="week-nav">
@@ -39,8 +58,7 @@
       </div>
     </section>
 
-    <details class="settings">
-      <summary>Daily block</summary>
+    <section class="view settings" data-view="block" hidden>
       <form id="settings-form">
         <div class="field-row">
           <label>Block starts <input type="time" name="block_start" required></label>
@@ -71,10 +89,9 @@
         </div>
         <p class="hint">Blocking is Freedom's job. Set a recurring Freedom session for the same days and times, with Locked Mode on.</p>
       </form>
-    </details>
+    </section>
 
-    <details class="settings" id="habits-panel">
-      <summary>Your habits</summary>
+    <section class="view settings" data-view="habits" hidden>
       <div class="panel-body">
         <p class="hint">These are the rows of your tracker. Renaming a habit keeps its check marks. Removing one hides it, and adding it back with the same name brings its history back.</p>
         <ol class="block-list" id="habit-list"></ol>
@@ -83,10 +100,9 @@
           <button type="submit">Add habit</button>
         </form>
       </div>
-    </details>
+    </section>
 
-    <details class="settings" id="notify-panel" hidden>
-      <summary>Notifications</summary>
+    <section class="view settings" data-view="notifications" hidden>
       <div class="panel-body">
         <h3>On this device</h3>
         <p id="push-status" class="hint"></p>
@@ -107,10 +123,9 @@
         </form>
         <div class="key-box" id="new-key" hidden></div>
       </div>
-    </details>
+    </section>
 
-    <details class="settings" id="admin-panel" hidden>
-      <summary>People</summary>
+    <section class="view settings" data-view="people" hidden>
       <div class="panel-body">
         <p class="hint">Add someone with a username. You get a setup link to send them privately: it works once, for 3 days, and lets them choose their password. If someone forgets their password, make them a new link.</p>
         <form class="block-add" id="invite-form">
@@ -120,8 +135,31 @@
         <div class="key-box" id="new-link" hidden></div>
         <ul class="device-list" id="people-list"></ul>
       </div>
-    </details>
-  </main>
-  <script src="/app.js"></script>
+    </section>
+  </div>
+</div>
+
+<!-- Focus mode: covers the page while a timer runs, until "Back to tracker". -->
+<div class="focus" id="focus" role="dialog" aria-modal="true" aria-labelledby="focus-habit" hidden>
+  <div class="focus-top">
+    <span class="brand">Askesis</span>
+    <button type="button" class="ghost" id="focus-leave">Back to tracker</button>
+  </div>
+  <div class="focus-body">
+    <ol class="steps" id="focus-steps" aria-label="Today's block"></ol>
+    <p class="focus-label" id="focus-label">Now</p>
+    <h2 class="focus-habit" id="focus-habit"></h2>
+    <div class="ring" role="timer" aria-live="off">
+      <svg viewBox="0 0 300 300" aria-hidden="true">
+        <circle cx="150" cy="150" r="132" class="ring-track"></circle>
+        <circle cx="150" cy="150" r="132" class="ring-fill" id="focus-ring"></circle>
+      </svg>
+      <div class="ring-text"><span class="ring-clock js-clock" id="focus-clock"></span><span id="focus-of"></span></div>
+    </div>
+    <div class="focus-actions" id="focus-actions"></div>
+    <p class="focus-next" id="focus-next"></p>
+  </div>
+</div>
+<script src="/app.js"></script>
 </body>
 </html>

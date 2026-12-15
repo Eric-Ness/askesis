@@ -4,15 +4,21 @@ Askesis is the Stoics' word for daily practice. This app is a habit tracker that
 
 Each person has their own account at https://akesisapp.com with their own habits, history and daily focus block. Every day at the block's start time, Askesis nudges you through the habits in it, one after another. Each nudge has a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
 
-The tracker page has your habits in a weekly grid, like a paper habit sheet. Click a cell to check it off. Any habit can be timed with its ▶ button, and a running timer can be paused and resumed.
+The menu on the left (across the top on a phone) has a page for each part:
+
+- **Today**: the daily block with its times and Start buttons, and every other habit as a box to tick.
+- **This week**: your habits in a weekly grid, like a paper habit sheet, with how many days each was done. Click a cell to check it off. Any habit can be timed with its ▶ button.
+- **Habits**, **Daily block**, **Notifications** and, for the admin, **People**.
+
+Starting a timer opens **Focus mode**: the habit, a countdown ring and the block's steps, with everything else out of the way. **Back to tracker** (or Escape) closes it, and the timer stays in the page header, where it can be paused, resumed or reopened.
 
 ## Adding someone
 
 Everyone signs in with a username and password. Only people the admin adds can use Askesis.
 
-As the admin, open **People** at the bottom of the tracker page, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://akesisapp.com with the username and password, and stay signed in for 60 days on each device.
+As the admin, open **People** in the menu, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://akesisapp.com with the username and password, and stay signed in for 60 days on each device.
 
-New accounts start with five habits (Read, Exercise, Meditate, Journal, Walk) and an empty daily block, so there are no nudges until they choose some. Each person changes their own habits under **Your habits** and their block under **Daily block**.
+New accounts start with five habits (Read, Exercise, Meditate, Journal, Walk) and an empty daily block, so there are no nudges until they choose some. Each person changes their own habits under **Habits** and their block under **Daily block**.
 
 If someone forgets their password, click **New setup link** next to them. Using it sets a new password and signs out all their devices; their habits and history are kept. **Remove** deletes that person's account and all of their tracker data.
 

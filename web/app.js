@@ -84,11 +84,148 @@ function render() {
     $("account").hidden = false;
     $("me").textContent = state.me.username ?? state.me.email;
   }
+  const today = dayRecord(dateKey(now));
+  $("nav-today").textContent = `${state.habits.filter((h) => today.done.includes(h)).length}/${state.habits.length}`;
+  $("nav-habits").textContent = String(state.habits.length);
+  $("nav-block").textContent = state.settings.block.length ? state.settings.block_start : "";
   renderNow(now);
+  renderChecklist(now);
   renderGrid(now);
   renderSettings();
   renderHabits();
+  renderChip();
+  renderFocus(now);
 }
+
+// ---------- Pages ----------
+
+const VIEWS = { today: "Today", week: "This week", habits: "Habits", block: "Daily block", notifications: "Notifications", people: "People" };
+
+function showView() {
+  let view = location.hash.slice(1);
+  const allowed = (v) => v in VIEWS && !document.querySelector(`[data-view="${v}"]`)?.closest("li")?.hidden;
+  if (!allowed(view)) view = "week";
+  document.querySelectorAll("section.view").forEach((section) => { section.hidden = section.dataset.view !== view; });
+  document.querySelectorAll("#nav a").forEach((a) => {
+    if (a.dataset.view === view) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  $("view-title").textContent = VIEWS[view];
+  // Habits and the block editor share the list of habits, so refill the form when it comes back into view.
+  if (view === "block" && state && !$("settings-form").contains(document.activeElement)) {
+    delete $("settings-form").dataset.filled;
+    renderSettings();
+  }
+}
+window.addEventListener("hashchange", showView);
+
+// ---------- Today ----------
+
+const minutesOfDay = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+
+function renderChecklist(now) {
+  const { settings } = state;
+  const key = dateKey(now);
+  const today = dayRecord(key);
+  const blockDay = settings.block_days.includes((now.getDay() + 6) % 7);
+  const mark = (done) => el("span", { class: `tick${done ? " on" : ""}`, "aria-hidden": "true" }, done ? "✓" : "");
+  const toggle = (habit) => () => api("/api/toggle", { habit, date: key });
+
+  let at = minutesOfDay(settings.block_start);
+  const blockRows = settings.block.map((item) => {
+    const from = at;
+    at += item.minutes;
+    const done = today.done.includes(item.habit);
+    const skipped = !done && today.skipped.includes(item.habit);
+    const running = state.timer?.habit === item.habit;
+    const when = done ? "Done" : skipped ? "Skipped today" : running ? (state.timer.paused ? "Paused" : "Timer running") : `${clockText(from)} to ${clockText(at)}`;
+    return el("li", { class: "check-row" },
+      el("button", { type: "button", class: "tick-button", "aria-pressed": String(done), "aria-label": `${item.habit}: ${done ? "done" : "not done"}`, onclick: toggle(item.habit) }, mark(done)),
+      el("div", { class: "check-text" }, el("strong", {}, item.habit), el("span", { class: "hint" }, when)),
+      done || running ? null : el("button", {
+        type: "button", class: state.next === item.habit && !state.timer ? "primary" : "",
+        onclick: () => api("/api/timer/start", { habit: item.habit }),
+      }, `Start ${item.minutes} min`));
+  });
+
+  const inBlock = new Set(settings.block.map((b) => b.habit));
+  const tiles = state.habits.filter((h) => !inBlock.has(h)).map((habit) => {
+    const done = today.done.includes(habit);
+    return el("button", { type: "button", class: `tile${done ? " on" : ""}`, "aria-pressed": String(done), onclick: toggle(habit) }, mark(done), habit);
+  });
+
+  $("checklist").replaceChildren(
+    settings.block.length ? el("section", { class: "card" },
+      el("h2", {}, blockDay ? `Daily block, ${settings.block_start} to ${clockText(at)}` : "Daily block (not on today)"),
+      el("ol", { class: "check-list" }, ...blockRows)) : null,
+    tiles.length ? el("section", { class: "card" },
+      el("h2", {}, settings.block.length ? "Anytime today" : "Today"),
+      el("div", { class: "tiles" }, ...tiles)) : null,
+  );
+}
+
+// ---------- Timer: header chip and Focus mode ----------
+
+let focusClosedFor = null; // the timer whose Focus mode was closed, so it stays closed for that timer
+
+function timerButtons(timer, cls = "") {
+  return [
+    timer.paused
+      ? el("button", { type: "button", class: `primary ${cls}`, onclick: () => api("/api/timer/resume", {}) }, "Resume")
+      : el("button", { type: "button", class: `primary ${cls}`, onclick: () => api("/api/timer/pause", {}) }, "Pause"),
+    el("button", { type: "button", class: `quiet ${cls}`, title: "Ends the timer without checking the habit off", onclick: () => api("/api/timer/stop", {}) }, "Stop"),
+  ];
+}
+
+function renderChip() {
+  const chip = $("chip");
+  const { timer } = state;
+  chip.hidden = !timer;
+  if (!timer) return chip.replaceChildren();
+  chip.replaceChildren(
+    el("button", { type: "button", class: "chip-open", title: "Open Focus mode", onclick: () => { focusClosedFor = null; renderFocus(serverNow()); } },
+      el("strong", {}, timer.habit), el("span", { class: "js-clock" })),
+    ...timerButtons(timer, "small"),
+  );
+  updateClock();
+}
+
+function renderFocus(now) {
+  const { timer, settings } = state;
+  const focus = $("focus");
+  const open = Boolean(timer) && focusClosedFor !== timer.started;
+  if (focus.hidden === !open && !open) return;
+  const opening = open && focus.hidden;
+  focus.hidden = !open;
+  document.body.classList.toggle("focusing", open);
+  if (!open) return;
+  // Keyboard focus goes to Pause when Focus mode opens, and stays on its buttons when they're redrawn.
+  const hadFocus = opening || focus.contains(document.activeElement);
+  const today = dayRecord(dateKey(now));
+  const inBlock = settings.block.some((b) => b.habit === timer.habit);
+  $("focus-steps").replaceChildren(...(inBlock ? settings.block.map((item) => {
+    const done = today.done.includes(item.habit);
+    const current = item.habit === timer.habit;
+    return el("li", { class: current ? "current" : done ? "done" : "" }, done ? `✓ ${item.habit}` : item.habit);
+  }) : []));
+  $("focus-label").textContent = timer.paused ? "Paused" : "Now";
+  $("focus-habit").textContent = timer.habit;
+  $("focus-of").textContent = `of ${timer.minutes} minutes`;
+  $("focus-actions").replaceChildren(...timerButtons(timer));
+  if (hadFocus) $("focus-actions").querySelector("button").focus();
+  const later = inBlock ? settings.block.slice(settings.block.findIndex((b) => b.habit === timer.habit) + 1).find((b) => !today.done.includes(b.habit)) : null;
+  $("focus-next").textContent = timer.paused ? "The time left is saved until midnight."
+    : later ? `Next: ${later.habit}, ${later.minutes} minutes.` : "When the timer ends, it's checked off.";
+  updateClock();
+}
+
+$("focus-leave").addEventListener("click", () => {
+  focusClosedFor = state.timer?.started ?? null;
+  renderFocus(serverNow());
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("focus").hidden) $("focus-leave").click();
+});
 
 function renderNow(now) {
   const panel = $("now");
@@ -101,8 +238,8 @@ function renderNow(now) {
     panel.append(
       el("p", { class: "label" }, paused ? "Paused" : "Focus"),
       el("p", { class: "habit" }, timer.habit),
-      el("div", { class: "clock", id: "clock" }),
-      el("div", { class: "bar" }, el("span", { id: "bar" })),
+      el("div", { class: "clock js-clock" }),
+      el("div", { class: "bar" }, el("span", { class: "js-bar" })),
       el("p", { class: "sub" }, paused
         ? "The time left is saved until midnight. Resume when you're back."
         : "When the timer ends, it's checked off."),
@@ -132,7 +269,7 @@ function renderNow(now) {
     panel.append(
       el("p", { class: "label" }, "Today"),
       el("p", { class: "habit" }, "No daily block yet"),
-      el("p", { class: "sub" }, "Open Daily block below and add the habits you want nudges for. Until then, start a timer from any habit in the grid."),
+      el("p", { class: "sub" }, "Open Daily block and add the habits you want nudges for. Until then, tick habits off below."),
     );
     return;
   }
@@ -141,7 +278,7 @@ function renderNow(now) {
     panel.append(
       el("p", { class: "label" }, "Today"),
       el("p", { class: "habit" }, "No block today"),
-      el("p", { class: "sub" }, "Start a timer from any habit below if you want one."),
+      el("p", { class: "sub" }, "Tick off habits below as you do them."),
     );
     return;
   }
@@ -169,10 +306,11 @@ function renderNow(now) {
   );
 }
 
+const RING = 2 * Math.PI * 132;
+
 function updateClock() {
   const timer = state && state.timer;
-  const clock = $("clock");
-  if (!timer || !clock) return;
+  if (!timer) { document.title = "Askesis"; return; }
   const ends = new Date(timer.ends).getTime();
   const total = timer.minutes * 60000;
   // While paused, the clock stays at the time left when Pause was pressed.
@@ -180,9 +318,12 @@ function updateClock() {
   const left = Math.max(0, ends - from);
   const mins = Math.floor(left / 60000);
   const secs = Math.floor((left % 60000) / 1000);
-  clock.textContent = `${mins}:${String(secs).padStart(2, "0")}`;
-  $("bar").style.width = `${100 - (left / total) * 100}%`;
-  document.title = `${timer.paused ? "Paused · " : ""}${clock.textContent} · ${timer.habit}`;
+  const text = `${mins}:${String(secs).padStart(2, "0")}`;
+  document.querySelectorAll(".js-clock").forEach((node) => { node.textContent = text; });
+  document.querySelectorAll(".js-bar").forEach((node) => { node.style.width = `${100 - (left / total) * 100}%`; });
+  $("focus-ring").style.strokeDasharray = `${RING}`;
+  $("focus-ring").style.strokeDashoffset = `${RING * (left / total)}`;
+  document.title = `${timer.paused ? "Paused · " : ""}${text} · ${timer.habit}`;
   if (!timer.paused && left === 0 && chimed !== timer.ends) {
     chimed = timer.ends;
     chime();
@@ -220,12 +361,13 @@ function renderGrid(now) {
   const blockHabits = new Set(state.settings.block.map((b) => b.habit));
 
   const sunday = days[6];
-  $("week-label").textContent = weekOffset === 0 ? "This week"
-    : `${monday.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to ${sunday.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  // The page title already says "This week", so the grid's own heading gives the dates.
+  $("week-label").textContent = `${monday.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to ${sunday.toLocaleDateString(undefined, { month: "short", day: "numeric" })}${weekOffset === 0 ? "" : weekOffset < 0 ? " (earlier)" : " (ahead)"}`;
 
   const head = el("tr", {}, el("th", { scope: "col" }, ""),
     ...days.map((d, i) => el("th", { scope: "col", class: dateKey(d) === todayKey ? "today-col" : "" },
-      DAY_NAMES[i], el("span", { class: "date" }, String(d.getDate())))));
+      DAY_NAMES[i], el("span", { class: "date" }, String(d.getDate())))),
+    el("th", { scope: "col", class: "week-col" }, "Week"));
 
   const rows = state.habits.map((habit) => el("tr", {},
     el("th", { scope: "row" },
@@ -247,7 +389,12 @@ function renderGrid(now) {
           "aria-label": `${habit}, ${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`,
           onclick: () => api("/api/toggle", { habit, date: key }),
         }, done ? "✕" : skipped ? "skip" : ""));
-    })));
+    }),
+    (() => {
+      const count = days.filter((d) => dayRecord(dateKey(d)).done.includes(habit)).length;
+      return el("td", { class: "week-col" },
+        el("div", { class: "progress" }, el("div", { class: "bar" }, el("span", { style: `width: ${count / 7 * 100}%` })), el("span", { class: "hint" }, `${count}/7`)));
+    })()));
 
   $("grid").replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
 }
@@ -469,8 +616,9 @@ async function loadAccount() {
   } catch {
     return;
   }
-  $("notify-panel").hidden = false;
-  $("admin-panel").hidden = !account.admin;
+  $("nav-notify-item").hidden = false;
+  $("nav-people-item").hidden = !account.admin;
+  showView();
   await renderNotify();
   if (account.admin) loadPeople();
 }
@@ -644,4 +792,5 @@ $("this-week").addEventListener("click", () => { weekOffset = 0; render(); });
 setInterval(updateClock, 1000);
 setInterval(() => api("/api/state").catch(() => {}), 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) api("/api/state").catch(() => {}); });
+showView();
 api("/api/state");
