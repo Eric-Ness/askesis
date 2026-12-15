@@ -5,6 +5,7 @@ page. The address is kept in %APPDATA%\\Askesis\\cloud.json and the key in
 Windows Credential Manager.
 """
 import json
+import os
 import urllib.error
 import urllib.request
 
@@ -13,7 +14,8 @@ import keyring
 from .store import data_dir
 
 CONFIG = data_dir() / "cloud.json"
-SERVICE = "Askesis"
+# ASKESIS_KEYRING_SERVICE lets a test build keep its key apart from the one this PC really uses.
+SERVICE = os.environ.get("ASKESIS_KEYRING_SERVICE") or "Askesis"
 KEY_NAME = "device-key"
 
 
@@ -45,6 +47,15 @@ def save_config(url, key):
             keyring.delete_password(SERVICE, old["client_id"])
         except keyring.errors.PasswordDeleteError:
             pass
+
+
+def forget():
+    """Disconnect this PC: remove the saved key and address."""
+    try:
+        keyring.delete_password(SERVICE, KEY_NAME)
+    except keyring.errors.PasswordDeleteError:
+        pass
+    CONFIG.unlink(missing_ok=True)
 
 
 def fetch_notifications(config):

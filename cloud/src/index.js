@@ -1,9 +1,10 @@
 // Askesis on Cloudflare: serves the tracker page and API for everyone with an
 // account, and runs the nudge rules for each of them every minute.
 //
-// Who's who: people sign in with a username and password (auth.js). The admin
-// adds people and hands them one-time setup links. The Windows tray app signs in
-// with its own device key (see /api/device/ below).
+// Who's who: people sign in with a username and password (auth.js). Anyone can
+// sign up from the home page; the admin can also add people and hand them one-time
+// setup links. The Windows tray app signs in with its own device key (see
+// /api/device/ below).
 //
 // Accounts are keyed by `users.email`: an email for accounts from before
 // usernames, the username for everyone added since.
@@ -11,7 +12,9 @@
 // Notifications go out two ways: web push straight to browsers and phones, and
 // an outbox the tray apps collect from every 20 seconds.
 import * as core from "./core.js";
-import { CLEAR, Problem, setUp, setupLink, signIn, signOut, whoIs } from "./auth.js";
+import {
+  CLEAR, Problem, USERNAME, changePassword, confirmPassword, newRecoveryCode, recover, setUp, setupLink, signIn, signOut, signUp, whoIs,
+} from "./auth.js";
 import { b64urlEncode, notificationFor, sendPush } from "./push.js";
 
 // Tray notifications older than this are dropped rather than shown late.
@@ -25,8 +28,6 @@ const nowIso = () => new Date().toISOString();
 
 const admins = (env) => (env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 const isAdmin = (env, email) => admins(env).includes(email);
-
-const USERNAME = /^[a-z0-9][a-z0-9._-]{1,29}$/;
 
 // The signed-in person, or null.
 async function signedIn(request, env) {
@@ -46,6 +47,13 @@ const welcome = (env, request) => (email) => env.DB.batch([
 
 // ---------- Tracker data ----------
 
+function parse(row) {
+  const data = JSON.parse(row.data);
+  // Settings added in later versions get their defaults.
+  data.settings = { ...core.DEFAULT_SETTINGS, ...data.settings };
+  return { data, version: row.version };
+}
+
 async function load(env, email) {
   let row = await env.DB.prepare("SELECT data, version FROM user_state WHERE email = ?").bind(email).first();
   if (!row) {
@@ -54,10 +62,7 @@ async function load(env, email) {
       .bind(email, JSON.stringify(core.newData())).run();
     row = await env.DB.prepare("SELECT data, version FROM user_state WHERE email = ?").bind(email).first();
   }
-  const data = JSON.parse(row.data);
-  // Settings added in later versions get their defaults.
-  data.settings = { ...core.DEFAULT_SETTINGS, ...data.settings };
-  return { data, version: row.version };
+  return parse(row);
 }
 
 // Saves only if nobody else saved since we loaded, so a timer finishing and a
@@ -69,10 +74,10 @@ async function save(env, email, data, version) {
 }
 
 // Runs the nudge rules, applies `change` if given, saves, and sends any notifications.
-// `later` lets a request finish before the web pushes do.
-async function update(env, email, change, later = (promise) => promise) {
+// `later` lets a request finish before the web pushes do. `loaded` is state already read, to skip one query.
+async function update(env, email, change, later = (promise) => promise, loaded = null) {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data, version } = await load(env, email);
+    const { data, version } = attempt === 0 && loaded ? loaded : await load(env, email);
     const now = core.localNow(data.settings.timezone);
     const timerBefore = JSON.stringify(data.timer);
     const events = core.tick(data, now);
@@ -191,10 +196,29 @@ async function handleAdmin(env, me, path, body, origin) {
   if (path === "/api/admin/link") return people({ link: await setupLink(env, user.email, origin), for: user.username });
   if (path === "/api/admin/remove") {
     if (isAdmin(env, user.email)) return json({ error: "The admin account can't be removed." }, 400);
-    // Delete children first so this works whether or not foreign keys cascade.
-    await env.DB.batch(["sessions", "setup_codes", "outbox", "push_subscriptions", "devices", "user_state", "users"].map((table) =>
-      env.DB.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(user.email)));
+    await deleteAccount(env, user.email);
     return people();
+  }
+  return json({ error: "not found" }, 404);
+}
+
+// Everything a person's account holds, child tables first so this works whether or not foreign keys cascade.
+const deleteAccount = (env, email) => env.DB.batch(["sessions", "setup_codes", "outbox", "push_subscriptions", "devices", "user_state", "users"].map((table) =>
+  env.DB.prepare(`DELETE FROM ${table} WHERE email = ?`).bind(email)));
+
+async function handleAccount(request, env, url, me, body) {
+  try {
+    if (url.pathname === "/api/account/password") return json({ ok: true }, 200, await changePassword(env, me.email, body));
+    if (url.pathname === "/api/account/recovery") return json({ recovery: await newRecoveryCode(env, me.email, body) });
+    if (url.pathname === "/api/account/delete") {
+      if (me.admin) return json({ error: "The admin account can't be deleted here." }, 400);
+      await confirmPassword(env, me.email, body.password);
+      await deleteAccount(env, me.email);
+      return json({ ok: true }, 200, CLEAR);
+    }
+  } catch (error) {
+    if (error instanceof Problem) return json({ error: error.message }, 400);
+    throw error;
   }
   return json({ error: "not found" }, 404);
 }
@@ -223,6 +247,7 @@ async function handleApi(request, env, url, me, ctx) {
     return json({ ok: true }, 200, CLEAR);
   }
   if (url.pathname.startsWith("/api/admin/")) return handleAdmin(env, me, url.pathname, body, url.origin);
+  if (url.pathname.startsWith("/api/account/")) return handleAccount(request, env, url, me, body);
 
   // Windows tray apps. The key is shown once; only its hash is stored.
   if (url.pathname === "/api/devices/add") {
@@ -298,14 +323,22 @@ async function handleApi(request, env, url, me, ctx) {
   }
 }
 
-// What can be fetched without signing in: the login page and what it needs. Files under /public/ are
-// open too, because phones fetch them without cookies when installing the app. None of it holds anyone's data.
-const OPEN = ["/login", "/login.js", "/style.css", "/favicon.png"];
+// What can be fetched without signing in: the home page, the login and sign-up page and what they need.
+// Files under /public/ are open too: screenshots, the Windows app download, and the files phones fetch
+// without cookies when installing the app. None of it holds anyone's data.
+const OPEN = ["/login", "/login.js", "/style.css", "/home.css", "/favicon.png", "/privacy"];
+// Pages served from another file: the sign-up and forgotten-password forms are modes of the login page.
+const SAME_AS = { "/signup": "/login", "/forgot": "/login" };
 
 async function handleLogin(request, env, url) {
   try {
     const body = await request.json();
     if (url.pathname === "/api/login") return json({ ok: true }, 200, await signIn(request, env, body));
+    if (url.pathname === "/api/signup" || url.pathname === "/api/recover") {
+      const { username, recovery, cookie } = url.pathname === "/api/signup"
+        ? await signUp(request, env, body, welcome(env, request)) : await recover(request, env, body);
+      return json({ username, recovery }, 200, cookie);
+    }
     const { username, cookie } = await setUp(request, env, body, welcome(env, request));
     return json({ username }, 200, cookie);
   } catch (error) {
@@ -322,17 +355,27 @@ export default {
     if (url.pathname.startsWith("/api/device/")) return handleDevice(request, env, url);
     if (!env.PEPPER) return new Response("Askesis isn't set up yet.", { status: 503 });
     if (request.method === "GET" && (url.pathname.startsWith("/public/") || OPEN.includes(url.pathname))) return env.ASSETS.fetch(request);
+    if (request.method === "GET" && SAME_AS[url.pathname]) return env.ASSETS.fetch(new Request(new URL(SAME_AS[url.pathname], url), request));
+    // What the sign-up form needs to know. The Turnstile site key is public by design.
+    if (request.method === "GET" && url.pathname === "/api/config") {
+      return json({ turnstile: env.TURNSTILE_SITE_KEY ?? null, signup: Boolean(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY) });
+    }
     if (request.method === "POST") {
       // Only Askesis's own pages may make changes.
       if (request.headers.get("Origin") !== url.origin || !request.headers.get("Content-Type")?.startsWith("application/json")) {
         return json({ error: "not allowed" }, 403);
       }
       if (Number(request.headers.get("Content-Length") ?? 0) > 20000) return json({ error: "too big" }, 413);
-      if (url.pathname === "/api/login" || url.pathname === "/api/setup") return handleLogin(request, env, url);
+      if (["/api/login", "/api/setup", "/api/signup", "/api/recover"].includes(url.pathname)) return handleLogin(request, env, url);
     }
     const me = await signedIn(request, env);
     if (!me) {
       if (url.pathname.startsWith("/api/")) return json({ error: "Please sign in." }, 401);
+      // Visitors who aren't signed in get the home page.
+      if (request.method === "GET" && url.pathname === "/") {
+        const page = await env.ASSETS.fetch(new Request(new URL("/home", url), request));
+        return new Response(page.body, { status: page.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      }
       return new Response(null, { status: 302, headers: { Location: "/login", "Cache-Control": "no-store" } });
     }
 
@@ -352,13 +395,15 @@ export default {
 
   async scheduled(_controller, env, ctx) {
     const now = Date.now();
+    // Everyone's state in one query, so the cost per minute barely grows with the number of people.
+    // Only those whose nudges or timers changed are written back.
     const [{ results }] = await env.DB.batch([
-      env.DB.prepare("SELECT email FROM users WHERE joined IS NOT NULL"),
+      env.DB.prepare("SELECT s.email, s.data, s.version FROM user_state s JOIN users u ON u.email = s.email WHERE u.joined IS NOT NULL"),
       env.DB.prepare("DELETE FROM sessions WHERE expires < ?").bind(now),
       env.DB.prepare("DELETE FROM setup_codes WHERE expires < ?").bind(now),
       env.DB.prepare("DELETE FROM attempts WHERE resets < ?").bind(now),
     ]);
     // One person's bad data shouldn't stop everyone else's nudges.
-    await Promise.all(results.map(({ email }) => update(env, email).catch((error) => console.error(email, error))));
+    await Promise.all(results.map((row) => update(env, row.email, undefined, undefined, parse(row)).catch((error) => console.error(row.email, error))));
   },
 };

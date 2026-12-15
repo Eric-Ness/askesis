@@ -81,7 +81,7 @@ function render() {
   const now = serverNow();
   $("today").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   if (state.me) {
-    $("account").hidden = false;
+    $("account-line").hidden = false;
     $("me").textContent = state.me.username ?? state.me.email;
   }
   const today = dayRecord(dateKey(now));
@@ -99,7 +99,7 @@ function render() {
 
 // ---------- Pages ----------
 
-const VIEWS = { today: "Today", week: "This week", habits: "Habits", block: "Daily block", notifications: "Notifications", people: "People" };
+const VIEWS = { today: "Today", week: "This week", habits: "Habits", block: "Daily block", notifications: "Notifications", account: "Account", people: "People" };
 
 function showView() {
   let view = location.hash.slice(1);
@@ -618,6 +618,9 @@ async function loadAccount() {
   }
   $("nav-notify-item").hidden = false;
   $("nav-people-item").hidden = !account.admin;
+  $("nav-account-item").hidden = false;
+  $("delete-account").hidden = account.admin;
+  $("password-form").username.value = account.username ?? "";
   showView();
   await renderNotify();
   if (account.admin) loadPeople();
@@ -716,8 +719,9 @@ $("add-device-form").addEventListener("submit", async (event) => {
         onclick: async (e) => { await navigator.clipboard.writeText(result.key); e.target.textContent = "Copied"; },
       }, "Copy key"),
       el("button", { type: "button", class: "quiet", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "Done")),
-    el("p", { class: "hint" }, "On that PC, in the askesis folder, run the line below and paste the key when it asks:"),
-    el("code", { class: "key" }, ".venv\\Scripts\\python -m askesis.connect"),
+    el("p", { class: "hint" }, "On that PC, open the Askesis app (", el("a", { href: "/public/download/Askesis.exe", download: true }, "download it"),
+      ") and paste the key when it asks. Running it from source instead? In the askesis folder, run ",
+      el("code", {}, ".venv\\Scripts\\python -m askesis.connect"), "."),
   );
   renderNotify();
 });
@@ -775,6 +779,41 @@ $("invite-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   renderPeople(await request("/api/admin/add", { username: event.target.username.value }));
   event.target.reset();
+});
+
+// ---------- Account ----------
+
+$("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.password.value !== form.again.value) return showError("Those two new passwords don't match.");
+  await request("/api/account/password", { current: form.current.value, password: form.password.value });
+  form.reset();
+  form.username.value = account.username ?? "";
+  $("password-saved").hidden = false;
+  setTimeout(() => { $("password-saved").hidden = true; }, 6000);
+});
+
+$("recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { recovery } = await request("/api/account/recovery", { password: event.target.password.value });
+  event.target.reset();
+  const box = $("new-recovery");
+  box.hidden = false;
+  box.replaceChildren(
+    el("p", {}, el("strong", {}, "Your new recovery code. Save it now; it won't be shown again.")),
+    el("code", { class: "key" }, recovery),
+    el("div", { class: "actions" },
+      el("button", { type: "button", onclick: async (e) => { await navigator.clipboard.writeText(recovery); e.target.textContent = "Copied"; } }, "Copy code"),
+      el("button", { type: "button", class: "quiet", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "Done")),
+  );
+});
+
+$("delete-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!confirm("Delete your Askesis account and everything in it? This can't be undone.")) return;
+  await request("/api/account/delete", { password: event.target.password.value });
+  location.replace("/");
 });
 
 $("sign-out").addEventListener("click", async () => {

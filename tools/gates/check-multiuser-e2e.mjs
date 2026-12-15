@@ -63,10 +63,16 @@ try {
   const manifest = await fetch(`${BASE}/public/manifest.webmanifest`);
   assert.equal((await manifest.json()).name, "Askesis");
 
-  // Signed-out visitors only get the login page and the files it needs.
+  // Signed-out visitors get the home page, the login and sign-up pages and the files they need.
   const home = await call(null, "/");
-  assert.deepEqual([home.status, home.res.headers.get("Location")], [302, "/login"]);
-  for (const path of ["/login", "/login.js", "/style.css", "/favicon.png", "/public/icon-192.png"]) assert.equal((await call(null, path)).status, 200, path);
+  assert.equal(home.status, 200);
+  assert.match(home.text, /href="\/signup"/, "the home page offers sign-up");
+  assert.doesNotMatch(home.text, /id="nav"/, "the home page isn't the tracker");
+  for (const path of ["/login", "/signup", "/forgot", "/privacy", "/login.js", "/style.css", "/home.css", "/favicon.png", "/public/icon-192.png", "/public/shots/week.png"]) {
+    assert.equal((await call(null, path)).status, 200, path);
+  }
+  assert.match((await call(null, "/signup")).text, /id="login"/, "sign-up is the login page in another mode");
+  assert.deepEqual((await call(null, "/api/config")).json, { turnstile: "1x00000000000000000000AA", signup: true });
   for (const path of ["/app.js", "/sw.js", "/index.html"]) assert.equal((await call(null, path)).status, 302, path);
   for (const cookie of [null, "__Host-askesis=", "__Host-askesis=guess"]) assert.equal((await call(cookie, "/api/state")).status, 401);
   assert.equal((await call(null, "/api/admin/add", { username: "sneaky" })).status, 401);
@@ -209,6 +215,71 @@ try {
   bob = await call(BOB3, "/api/state");
   assert.ok(!bob.json.habits.includes("Practice piano"), "someone added again starts fresh");
   assert.equal((await call(BOB3, "/api/account")).json.devices.length, 0, "their old devices are gone");
+
+  // ---------- Open sign-up ----------
+  // Cloudflare's test secret accepts this dummy token; a missing one is refused before Cloudflare is asked.
+  const TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+  const signup = (username, password, turnstile = TOKEN, ip = "203.0.113.7") =>
+    call(null, "/api/signup", { username, password, turnstile }, { "CF-Connecting-IP": ip });
+  assert.equal((await signup("carol", "long enough password", "")).status, 400, "the robot check is required");
+  assert.equal((await signup("carol", "short")).status, 400);
+  for (const name of ["eric", "ERIC", "admin", "x", "has space", "admin@example.com"]) {
+    assert.equal((await signup(name, "long enough password")).status, 400, `${name} can't be taken`);
+  }
+  const carol = await signup("Carol", "carols long password");
+  assert.equal(carol.status, 200, carol.text);
+  assert.equal(carol.json.username, "carol");
+  assert.match(carol.json.recovery, /^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
+  assert.match(carol.res.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Lax/);
+  let CAROL = carol.cookie;
+  let carolState = await call(CAROL, "/api/state");
+  assert.equal(carolState.status, 200);
+  assert.deepEqual(carolState.json.settings.block, [], "a new account has no nudges until it picks a block");
+  assert.equal((await call(CAROL, "/api/admin/users")).status, 403, "sign-up doesn't make an admin");
+  assert.ok((await call(ERIC, "/api/admin/users")).json.users.some((u) => u.username === "carol"), "the admin sees new accounts");
+  assert.equal((await signup("carol", "another long password")).status, 400, "usernames are unique");
+  assert.equal((await call(null, "/api/signup", { username: "dave", password: "long enough password", turnstile: TOKEN }, { Origin: "https://evil.example" })).status, 403);
+
+  // Five new accounts a day per network.
+  for (let i = 1; i <= 4; i++) assert.equal((await signup(`spam${i}`, "long enough password")).status, 200, `account ${i + 1}`);
+  const sixth = await signup("spam5", "long enough password");
+  assert.equal(sixth.status, 400);
+  assert.match(sixth.json.error, /Too many new accounts/);
+  assert.equal((await signup("spam5", "long enough password", TOKEN, "198.51.100.9")).status, 200, "another network can still sign up");
+
+  // Recovery: a wrong code gets nowhere; the right one sets a new password, signs out everywhere and is used up.
+  assert.equal((await call(null, "/api/recover", { username: "carol", code: "AAAA-BBBB-CCCC-DDDD-EEEE", password: "carols new password" })).status, 400);
+  assert.equal((await call(null, "/api/recover", { username: "bob", code: "", password: "bobs new long password" })).status, 400, "no code, no recovery");
+  const typed = carol.json.recovery.toLowerCase().replace(/-/g, " ");
+  const recovered = await call(null, "/api/recover", { username: "carol", code: typed, password: "carols new password" });
+  assert.equal(recovered.status, 200, recovered.text);
+  assert.notEqual(recovered.json.recovery, carol.json.recovery);
+  assert.equal((await call(CAROL, "/api/state")).status, 401, "recovery signs out other devices");
+  assert.equal((await call(null, "/api/recover", { username: "carol", code: carol.json.recovery, password: "carols other password" })).status, 400, "a code works once");
+  assert.equal((await call(null, "/api/login", { username: "carol", password: "carols long password" })).status, 400);
+  CAROL = (await call(null, "/api/login", { username: "carol", password: "carols new password" })).cookie;
+
+  // Account page: password changes, a new recovery code and deleting the account all need the password.
+  assert.equal((await call(CAROL, "/api/account/password", { current: "wrong password!", password: "carols third password" })).status, 400);
+  const changed = await call(CAROL, "/api/account/password", { current: "carols new password", password: "carols third password" });
+  assert.equal(changed.status, 200);
+  assert.equal((await call(CAROL, "/api/state")).status, 401, "the old session ends");
+  CAROL = changed.cookie;
+  assert.equal((await call(CAROL, "/api/state")).status, 200, "the new session works");
+  assert.equal((await call(CAROL, "/api/account/recovery", { password: "nope nope nope" })).status, 400);
+  const fresh = await call(CAROL, "/api/account/recovery", { password: "carols third password" });
+  assert.match(fresh.json.recovery, /^[0-9A-Z]{4}(-[0-9A-Z]{4}){4}$/);
+  assert.equal((await call(null, "/api/recover", { username: "carol", code: recovered.json.recovery, password: "carols fourth password" })).status, 400, "the replaced code is dead");
+  assert.equal((await call(ERIC, "/api/account/delete", { password: "erics long password" })).status, 400, "the admin can't delete themselves");
+  assert.equal((await call(CAROL, "/api/account/delete", { password: "wrong password!" })).status, 400);
+  const deleted = await call(CAROL, "/api/account/delete", { password: "carols third password" });
+  assert.equal(deleted.status, 200);
+  assert.equal((await call(CAROL, "/api/state")).status, 401);
+  assert.ok(!(await call(ERIC, "/api/admin/users")).json.users.some((u) => u.username === "carol"), "a deleted account is gone");
+  assert.equal((await call(null, "/api/login", { username: "carol", password: "carols third password" })).status, 400);
+  // The minute job still runs for everyone else after all that.
+  assert.equal((await fetch(`${BASE}/__scheduled`)).status, 200);
+  assert.equal((await call(ERIC, "/api/state")).status, 200);
 
   console.log("multi-user e2e verified");
 } finally {

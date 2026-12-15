@@ -8,7 +8,16 @@ const get = (path, init = {}) => fetch(SITE + path, { redirect: "manual", ...ini
 const manifest = await get("/public/manifest.webmanifest");
 assert.equal(manifest.status, 200, `manifest status ${manifest.status}`);
 assert.equal((await manifest.json()).name, "Askesis");
-for (const path of ["/login", "/login.js", "/public/icon-192.png"]) assert.equal((await get(path)).status, 200, path);
+for (const path of ["/login", "/signup", "/forgot", "/privacy", "/login.js", "/home.css", "/public/icon-192.png", "/public/shots/week.png"]) {
+  assert.equal((await get(path)).status, 200, path);
+}
+const download = await get("/public/download/Askesis.exe", { method: "HEAD" });
+assert.equal(download.status, 200, "the Windows app downloads");
+assert.ok(Number(download.headers.get("content-length")) > 5e6, "the download is the whole app");
+// Signed-out visitors get the home page.
+const home = await get("/");
+assert.equal(home.status, 200, `home status ${home.status}`);
+assert.match(await home.text(), /href="\/signup"/, "the home page offers sign-up");
 assert.match(await (await get("/login")).text(), /id="login"/, "the login page is Askesis's own");
 
 // The device API refuses a missing or wrong key.
@@ -19,7 +28,7 @@ for (const headers of [{}, { Authorization: "Bearer ask_not_a_real_key" }]) {
 }
 
 // Everything else needs a sign-in.
-for (const path of ["/", "/app.js", "/sw.js"]) {
+for (const path of ["/app.js", "/sw.js", "/index.html"]) {
   const res = await get(path);
   assert.equal(res.status, 302, `${path} status ${res.status}`);
   assert.equal(res.headers.get("location"), "/login", `${path} goes to the login page`);

@@ -15,18 +15,24 @@
 <body>
   <main class="page">
     <header class="masthead">
-      <h1>Askesis</h1>
+      <h1><a href="/" class="home-link">Askesis</a></h1>
       <p class="today">Daily practice, one small step at a time.</p>
     </header>
     <section class="now">
       <form id="login">
         <p class="habit" id="title">Sign in</p>
-        <p class="sub" id="hint" hidden>Choose a password you don't use anywhere else. At least 10 characters; a few random words work well.</p>
+        <p class="sub" id="hint" hidden></p>
         <label id="who">Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"></label>
-        <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label id="code-field" hidden>Recovery code <input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"></label>
+        <label><span id="password-label">Password</span> <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
         <label id="twice" hidden>Password again <input name="again" type="password" autocomplete="new-password" maxlength="128"></label>
+        <div id="robot" hidden></div>
+        <p class="sub" id="terms" hidden>By signing up you agree to how Askesis handles your data, described in the <a href="/privacy">privacy note</a>.</p>
         <p class="error" id="problem" role="alert" hidden></p>
         <div class="actions"><button class="primary" id="send">Sign in</button></div>
+        <p class="sub" id="links">
+          <a href="/signup" id="to-signup">Create an account</a> · <a href="/forgot" id="to-forgot">Forgot your password?</a>
+        </p>
       </form>
     </section>
   </main>

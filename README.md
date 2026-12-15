@@ -2,19 +2,27 @@
 
 Askesis is the Stoics' word for daily practice. This app is a habit tracker that also tells you when it's time to start.
 
-Each person has their own account at https://akesisapp.com with their own habits, history and daily focus block. Every day at the block's start time, Askesis nudges you through the habits in it, one after another. Each nudge has a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
+Anyone can sign up at https://akesisapp.com, which shows a home page with screenshots to visitors who aren't signed in. Each person has their own account with their own habits, history and daily focus block. Every day at the block's start time, Askesis nudges you through the habits in it, one after another. Each nudge has a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
 
 The menu on the left (across the top on a phone) has a page for each part:
 
 - **Today**: the daily block with its times and Start buttons, and every other habit as a box to tick.
 - **This week**: your habits in a weekly grid, like a paper habit sheet, with how many days each was done. Click a cell to check it off. Any habit can be timed with its ▶ button.
-- **Habits**, **Daily block**, **Notifications** and, for the admin, **People**.
+- **Habits**, **Daily block**, **Notifications**, **Account** (password, recovery code, deleting the account) and, for the admin, **People**.
 
 Starting a timer opens **Focus mode**: the habit, a countdown ring and the block's steps, with everything else out of the way. **Back to tracker** (or Escape) closes it, and the timer stays in the page header, where it can be paused, resumed or reopened.
 
+## Signing up
+
+Anyone can click **Sign up free** on the home page and choose a username and password. There's no email. Cloudflare Turnstile checks that they're a person, and each network can make at most 5 accounts a day (500 a day in all), so bots can't fill the database.
+
+After signing up, Askesis shows a **recovery code** once, and asks them to save it before going on. If they forget their password, **Forgot your password?** on the sign-in page takes their username and recovery code, sets a new password, signs out their other devices and gives them a new code. They can make a new code, change their password or delete their account under **Account**. The admin account can't be deleted there.
+
+The home page is `web/home.html`, the privacy note `web/privacy.html`. The screenshots in `web/public/shots/` come from a demo account on a local copy.
+
 ## Adding someone
 
-Everyone signs in with a username and password. Only people the admin adds can use Askesis.
+Everyone signs in with a username and password. Besides open sign-up, the admin can add people directly.
 
 As the admin, open **People** in the menu, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://akesisapp.com with the username and password, and stay signed in for 60 days on each device.
 
@@ -45,7 +53,16 @@ Nudges reach you two ways. Turn on whichever suit your devices; you can use seve
 
 **Mac or PC browser.** Open https://akesisapp.com in Chrome, Edge, Firefox or Safari, open **Notifications** and click **Turn on notifications**. They arrive while the browser is running, even with no Askesis tab open. On a Mac, also allow notifications for the browser in System Settings > Notifications.
 
-**Windows app.** The tray app plays a loud chime with each nudge and works with no browser open. It needs Python 3.11 or newer.
+**Windows app.** The tray app plays a loud chime with each nudge and works with no browser open.
+
+Download **Askesis.exe** from the home page or **Notifications**, and run it. There's nothing to install; it lives in the tray, by the clock.
+
+- **"Windows protected your PC".** The exe isn't signed with a paid certificate, so Windows SmartScreen warns about it the first time. Click **More info**, then **Run anyway**.
+- **Connecting it.** The first time it starts, it shows a small window. Open **Notifications** on the website, click **Connect a Windows PC**, copy the key (it's only shown once), paste it into the window and click **Connect**. Askesis checks the key before saving it.
+- Once connected it plays its chime with each nudge and starts whenever you sign in to Windows. Untick **Start with Windows** in the tray menu to stop that. If you move the exe, start it once from the new place and it updates the startup entry itself.
+- **Disconnect this PC** in the tray menu forgets the key. Removing the PC under **Notifications** cuts it off straight away; the app then shows the connect window again.
+
+From source instead, with Python 3.11 or newer:
 
 1. Get this folder onto the PC and set it up:
    ```powershell
@@ -88,7 +105,7 @@ Open **Daily block** on the tracker page to change the start time and days, and 
 ## How it's put together
 
 - **Cloudflare.** A Worker in `cloud/` serves the page and API, keeps everyone's data in a D1 database and runs the nudge rules for each person every minute. Nudges go out by web push (`cloud/src/push.js`, received by `web/sw.js`) and through an outbox the Windows apps collect from every 20 seconds.
-- **Sign-in.** Usernames, passwords and sessions are in `cloud/src/auth.js`. A session is a random token in an HttpOnly cookie; only its hash is stored. The login page, its files, `/public/` (icons and the phone install file) and `/api/device/` (the Windows app, which uses its own key) need no session. Accounts are keyed by `users.email`, which holds an email for accounts from before usernames and the username for everyone added since.
+- **Sign-in.** Usernames, passwords, recovery codes and sessions are in `cloud/src/auth.js`. A session is a random token in an HttpOnly cookie; only its hash is stored. The home page, the login, sign-up and privacy pages and their files, `/public/` (icons, screenshots, the Windows download and the phone install file) and `/api/device/` (the Windows app, which uses its own key) need no session. Accounts are keyed by `users.email`, which holds an email for accounts from before usernames and the username for everyone added since.
 - **Local.** If the tray app isn't connected to an account, it runs everything itself for one person: the page at http://127.0.0.1:8730, the nudge rules and the data in `%APPDATA%\Askesis\data.json`.
 
 The nudge rules exist twice, in `askesis/core.py` and `cloud/src/core.js`. The tests in `tests/` and `cloud/test/` cover the same cases, so change both together.
@@ -101,6 +118,18 @@ From `cloud/`, after `npm install`:
 npx wrangler d1 migrations apply askesis --remote
 npx wrangler deploy
 ```
+
+The Windows download is too big for git, so build it and copy it into the site before deploying (from the `askesis` folder):
+
+```powershell
+.venv\Scripts\pip install -r requirements-build.txt
+.venv\Scripts\python tools\build_windows.py --version 1.0.0
+Copy-Item dist\Askesis.exe web\public\download\Askesis.exe
+```
+
+The build fails if the exe reaches 25 MiB, Cloudflare's limit for one file.
+
+Sign-up stays closed until Turnstile is set up. In the Cloudflare dashboard, open **Turnstile**, add a widget for `akesisapp.com` (Managed mode), put its site key in `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, and store its secret key with `npx wrangler secret put TURNSTILE_SECRET`.
 
 Web push needs a key pair. `node ../tools/make_vapid_keys.mjs` makes one, stores the private half as the `VAPID_PRIVATE_KEY` secret without printing it, and prints the public half for `VAPID_PUBLIC_KEY` in `wrangler.jsonc`. A new pair turns off notifications on every device until they're turned on again.
 
@@ -115,4 +144,4 @@ cd cloud; node --test
 
 `tools/gates/` has the larger checks: the push encryption against Node's own crypto, the database migration, and a run of the Worker on this PC as three different people (`check-multiuser-e2e.mjs`).
 
-To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars`, and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.
+To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars` (plus Cloudflare's always-pass Turnstile test keys, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`, to try sign-up), and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.

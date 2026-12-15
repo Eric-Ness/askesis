@@ -23,9 +23,10 @@
       <li><a href="#habits" data-view="habits">Habits <span class="count" id="nav-habits"></span></a></li>
       <li><a href="#block" data-view="block">Daily block <span class="count" id="nav-block"></span></a></li>
       <li id="nav-notify-item" hidden><a href="#notifications" data-view="notifications">Notifications</a></li>
+      <li id="nav-account-item" hidden><a href="#account" data-view="account">Account</a></li>
       <li id="nav-people-item" hidden><a href="#people" data-view="people">People</a></li>
     </ul>
-    <p class="account" id="account" hidden><span id="me"></span> · <button type="button" class="link" id="sign-out">Sign out</button></p>
+    <p class="account" id="account-line" hidden><span id="me"></span> · <button type="button" class="link" id="sign-out">Sign out</button></p>
   </nav>
 
   <div class="main">
@@ -116,12 +117,42 @@
         </div>
 
         <h3>Windows app</h3>
-        <p class="hint">The Windows app plays a loud chime and works even when the browser is closed. Connecting a PC makes a key for it. The key is shown once.</p>
+        <p class="hint">The Windows app plays a loud chime and works even when the browser is closed. <a href="/public/download/Askesis.exe" download>Download it</a>, then make a key for that PC here and paste it into the app. The key is shown once.</p>
         <form class="block-add" id="add-device-form">
           <input type="text" name="name" maxlength="60" placeholder="Name, such as Desk PC" aria-label="Computer name">
           <button type="submit">Connect a Windows PC</button>
         </form>
         <div class="key-box" id="new-key" hidden></div>
+      </div>
+    </section>
+
+    <section class="view settings" data-view="account" hidden>
+      <div class="panel-body">
+        <h3>Password</h3>
+        <form class="stack-form" id="password-form">
+          <input type="text" name="username" autocomplete="username" hidden>
+          <label>Current password <input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+          <label>New password <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+          <label>New password again <input name="again" type="password" autocomplete="new-password" maxlength="128" required></label>
+          <div class="actions"><button type="submit">Change password</button><span class="saved" id="password-saved" hidden>Changed. Your other devices are signed out.</span></div>
+        </form>
+
+        <h3>Recovery code</h3>
+        <p class="hint">If you forget your password, your username and recovery code let you set a new one. Making a new code replaces the old one.</p>
+        <form class="block-add" id="recovery-form">
+          <input name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="Your password" aria-label="Your password" required>
+          <button type="submit">Make a new recovery code</button>
+        </form>
+        <div class="key-box" id="new-recovery" hidden></div>
+
+        <div id="delete-account" hidden>
+          <h3>Delete your account</h3>
+          <p class="hint">This deletes your habits, check marks, devices and notification settings straight away. It can't be undone.</p>
+          <form class="block-add" id="delete-form">
+            <input name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="Your password" aria-label="Your password" required>
+            <button type="submit" class="danger">Delete my account</button>
+          </form>
+        </div>
       </div>
     </section>
 

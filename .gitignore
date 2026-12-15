@@ -7,3 +7,10 @@ node_modules/
 GATES.md
 .unlazy/
 .unlazy-hook-state.json
+
+# Windows app build (tools/build_windows.py)
+build/
+dist/
+
+# The Windows app is built by tools/build_windows.py and copied here before deploying; too big for git.
+web/public/download/

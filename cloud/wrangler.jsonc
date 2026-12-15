@@ -27,7 +27,10 @@
     "APP_ORIGIN": "https://akesisapp.com",
     // Web push. The private half is the VAPID_PRIVATE_KEY secret; tools/make_vapid_keys.mjs makes a new pair.
     "VAPID_PUBLIC_KEY": "BKNRjGf9bv69KEU6y36BuwW7mY1PYUACYlA_EXxPRgTFMmrc0UmswRxqj_hbxVTk22qGjdicJEVknW0fmDrow18",
-    "VAPID_SUBJECT": "https://akesisapp.com"
+    "VAPID_SUBJECT": "https://akesisapp.com",
+    // Cloudflare Turnstile, the robot check on the sign-up form. The site key is public; its secret is the
+    // TURNSTILE_SECRET secret. Sign-up stays closed until both are set.
+    "TURNSTILE_SITE_KEY": ""
   },
   "observability": { "enabled": true }
 }

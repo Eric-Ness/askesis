@@ -15,7 +15,14 @@ assert.match(invite, /People/, "adding people points to the People panel");
 assert.match(invite, /setup link/i, "adding people explains setup links");
 assert.match(invite, /forg/i, "covers forgotten passwords");
 
+const signup = section("Signing up");
+assert.match(signup, /recovery code/i, "sign-up explains recovery codes");
+assert.match(signup, /Turnstile/, "sign-up explains the robot check");
+assert.match(signup, /delete/i, "explains deleting an account");
+
 const notifications = section("Notifications");
+assert.match(notifications, /Askesis\.exe/, "Windows steps include the download");
+assert.match(notifications, /Run anyway/, "explains the SmartScreen warning");
 for (const device of ["iPhone", "Android", "Mac", "Windows app"]) assert.match(notifications, new RegExp(device), `notifications cover ${device}`);
 assert.match(notifications, /Add to Home Screen/, "iPhone steps include adding to the home screen");
 assert.match(notifications, /askesis\.connect/, "Windows steps include the connect command");
