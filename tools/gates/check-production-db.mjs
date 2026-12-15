@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const cloud = fileURLToPath(new URL("../../cloud/", import.meta.url));
+// The admin's account key, the same value as the ADMIN_EMAILS secret. Kept out of the repo.
+const ADMIN = process.env.ASKESIS_ADMIN_KEY;
+assert.ok(ADMIN, "set ASKESIS_ADMIN_KEY to the admin's account key");
 const snapshot = JSON.parse(readFileSync(new URL("../../.unlazy/pre-migration-state.json", import.meta.url), "utf8"));
 
 function query(sql) {
@@ -21,11 +24,11 @@ const tables = query("SELECT name FROM sqlite_master WHERE type = 'table'").map(
 for (const table of ["users", "user_state", "devices", "push_subscriptions", "outbox"]) assert.ok(tables.includes(table), `table ${table} exists`);
 assert.ok(!tables.includes("state"), "the old single-person table is gone");
 
-const users = query("SELECT email, joined FROM users WHERE email = 'admin@example.com'");
+const users = query(`SELECT email, joined FROM users WHERE email = '${ADMIN.replace(/'/g, "''")}'`);
 assert.equal(users.length, 1, "Eric has an account");
 assert.ok(users[0].joined, "Eric's account is active");
 
-const rows = query("SELECT data FROM user_state WHERE email = 'admin@example.com'");
+const rows = query(`SELECT data FROM user_state WHERE email = '${ADMIN.replace(/'/g, "''")}'`);
 assert.equal(rows.length, 1, "Eric has tracker data");
 const now = JSON.parse(rows[0].data);
 assert.deepEqual(now.habits, snapshot.habits, "habits unchanged");

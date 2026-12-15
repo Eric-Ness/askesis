@@ -33,8 +33,10 @@ If someone forgets their password, click **New setup link** next to them. Using 
 If the admin forgets their own password, run this from the `askesis` folder and open the link it prints:
 
 ```powershell
-node tools/setup-link.mjs eric --account admin@example.com
+node tools/setup-link.mjs eric --account YOUR_ACCOUNT_KEY
 ```
+
+`YOUR_ACCOUNT_KEY` is the admin account's key: the address in the `ADMIN_EMAILS` secret.
 
 Passwords are stored only as hashes mixed with the `PEPPER` secret. Repeated wrong guesses are blocked for 15 minutes.
 
@@ -133,7 +135,7 @@ Sign-up stays closed until Turnstile is set up. In the Cloudflare dashboard, ope
 
 Web push needs a key pair. `node ../tools/make_vapid_keys.mjs` makes one, stores the private half as the `VAPID_PRIVATE_KEY` secret without printing it, and prints the public half for `VAPID_PUBLIC_KEY` in `wrangler.jsonc`. A new pair turns off notifications on every device until they're turned on again.
 
-The Worker refuses everything except the Windows app until the `PEPPER` secret is set: `npx wrangler secret put PEPPER`, with a long random value. Changing it breaks every password, so everyone would need a new setup link. `ADMIN_EMAILS` in `wrangler.jsonc` lists the account keys that can add people. The first admin gets their setup link from `tools/setup-link.mjs`.
+The Worker refuses everything except the Windows app until the `PEPPER` secret is set: `npx wrangler secret put PEPPER`, with a long random value. Changing it breaks every password, so everyone would need a new setup link. The `ADMIN_EMAILS` secret lists the account keys that can add people, comma-separated: `npx wrangler secret put ADMIN_EMAILS`. It's a secret only so the admin's address stays out of this public repo. The first admin gets their setup link from `tools/setup-link.mjs`.
 
 ## Tests
 
@@ -144,4 +146,8 @@ cd cloud; node --test
 
 `tools/gates/` has the larger checks: the push encryption against Node's own crypto, the database migration, and a run of the Worker on this PC as three different people (`check-multiuser-e2e.mjs`).
 
-To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars` (plus Cloudflare's always-pass Turnstile test keys, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`, to try sign-up), and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.
+To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars` (plus Cloudflare's always-pass Turnstile test keys, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`, to try sign-up, and `ADMIN_EMAILS=admin@example.com`), and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.
+
+## License
+
+MIT. See `LICENSE`.

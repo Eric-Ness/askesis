@@ -15,7 +15,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const persist = mkdtempSync(join(tmpdir(), "askesis-e2e-"));
 const shell = process.platform === "win32";
 
-assert.match(readFileSync(join(cloud, ".dev.vars"), "utf8"), /PEPPER=./, "cloud/.dev.vars needs a PEPPER");
+const devVars = readFileSync(join(cloud, ".dev.vars"), "utf8");
+assert.match(devVars, /PEPPER=./, "cloud/.dev.vars needs a PEPPER");
+assert.match(devVars, /^ADMIN_EMAILS=admin@example\.com$/m, "cloud/.dev.vars needs ADMIN_EMAILS=admin@example.com");
 
 const migrate = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "askesis", "--local", "--persist-to", persist],
   { cwd: cloud, shell, encoding: "utf8", input: "y\n" });

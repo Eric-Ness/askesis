@@ -20,9 +20,10 @@
   // Check timers and nudges every minute.
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
-    // Accounts that can add and remove people, by account key. Comma-separated.
-    // PEPPER is a secret, used for passwords; without it the Worker refuses everything but the Windows app.
-    "ADMIN_EMAILS": "admin@example.com",
+    // Secrets, set with `npx wrangler secret put NAME`:
+    // - PEPPER, used for passwords; without it the Worker refuses everything but the Windows app.
+    // - ADMIN_EMAILS, the account keys that can add and remove people, comma-separated. It's a secret only to
+    //   keep the admin's address out of this public file.
     // Used in notification links.
     "APP_ORIGIN": "https://akesisapp.com",
     // Web push. The private half is the VAPID_PRIVATE_KEY secret; tools/make_vapid_keys.mjs makes a new pair.
