@@ -53,7 +53,11 @@ Nudges reach you two ways. Turn on whichever suit your devices; you can use seve
 
 **Android phone.** Open https://akesisapp.com in Chrome, open **Notifications** and tap **Turn on notifications**. Adding it to the home screen (menu, then **Add to Home screen**) is optional.
 
-**Mac or PC browser.** Open https://akesisapp.com in Chrome, Edge, Firefox or Safari, open **Notifications** and click **Turn on notifications**. They arrive while the browser is running, even with no Askesis tab open. On a Mac, also allow notifications for the browser in System Settings > Notifications.
+**Mac.** Askesis works best as its own app. In Safari (macOS Sonoma or newer), open https://akesisapp.com, sign in and choose **File > Add to Dock**. Open Askesis from the Dock, sign in again if asked, open **Notifications** and click **Turn on notifications**. Its notifications arrive even when Safari is closed. If macOS asks, allow notifications for Askesis in System Settings > Notifications.
+
+**Linux.** In Chrome or Edge, open https://akesisapp.com and install it with the install icon at the right of the address bar (or the browser menu, then **Install**). Then open **Notifications** and click **Turn on notifications**. They arrive while the browser is running.
+
+**Any browser.** Open https://akesisapp.com in Chrome, Edge, Firefox or Safari, open **Notifications** and click **Turn on notifications**. They arrive while the browser is running, even with no Askesis tab open. On a Mac, also allow notifications for the browser in System Settings > Notifications.
 
 **Windows app.** The tray app plays a loud chime with each nudge and works with no browser open.
 

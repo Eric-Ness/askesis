@@ -626,7 +626,28 @@ async function loadAccount() {
   if (account.admin) loadPeople();
 }
 
+// On a Mac or Linux computer, Askesis works best as its own app. Safari's Dock app even gets notifications
+// with Safari closed. Shown only in a browser tab, not once Askesis is already installed.
+function installTip() {
+  const ua = navigator.userAgent;
+  const mac = /Macintosh/.test(ua) && !isIos;
+  const linux = /Linux/.test(ua) && !/Android/.test(ua);
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  if (installed) return "";
+  if (mac && browser === "Safari") {
+    return "Make Askesis its own app: in Safari's menu bar choose File, then Add to Dock. Open it from the Dock and turn on notifications there. They then arrive even when Safari is closed.";
+  }
+  if (mac) return "Tip: open akesisapp.com in Safari and choose File, then Add to Dock. Askesis becomes its own app, and its notifications arrive even when no browser is open.";
+  if (linux && (browser === "Chrome" || browser === "Edge")) {
+    return `Make Askesis its own app: click the install icon at the right of the address bar, or open ${browser}'s menu and choose Install. Notifications arrive while ${browser} is running.`;
+  }
+  return "";
+}
+
 async function renderNotify() {
+  const tip = installTip();
+  $("install-tip").hidden = !tip;
+  $("install-tip").textContent = tip;
   const subscription = await thisSubscription().catch(() => null);
   const status = $("push-status");
   const actions = $("push-actions");
