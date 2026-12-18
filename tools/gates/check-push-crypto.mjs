@@ -59,12 +59,12 @@ const vapid = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-25
 const privateJwk = await crypto.subtle.exportKey("jwk", vapid.privateKey);
 const publicJwk = await crypto.subtle.exportKey("jwk", vapid.publicKey);
 const endpoint = "https://fcm.googleapis.com/fcm/send/abc123";
-const token = await vapidToken(endpoint, privateJwk, "https://akesisapp.com");
+const token = await vapidToken(endpoint, privateJwk, "https://askesisapp.org");
 const [header, claims, signature] = token.split(".");
 const decoded = JSON.parse(Buffer.from(b64urlDecode(claims)).toString());
 assert.equal(JSON.parse(Buffer.from(b64urlDecode(header)).toString()).alg, "ES256");
 assert.equal(decoded.aud, "https://fcm.googleapis.com", "audience is the push service's origin");
-assert.equal(decoded.sub, "https://akesisapp.com");
+assert.equal(decoded.sub, "https://askesisapp.org");
 assert.ok(decoded.exp > Date.now() / 1000 && decoded.exp <= Date.now() / 1000 + 24 * 3600, "expires within 24 hours");
 const publicKey = createPublicKey({ key: publicJwk, format: "jwk" });
 assert.ok(verify("sha256", Buffer.from(`${header}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(b64urlDecode(signature))),

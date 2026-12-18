@@ -1,7 +1,8 @@
 // Gate G7: probe the live site from outside, without signing in.
 import assert from "node:assert/strict";
 
-const SITE = "https://akesisapp.com";
+const SITE = "https://askesisapp.org";
+const OLD = "https://akesisapp.com";
 const get = (path, init = {}) => fetch(SITE + path, { redirect: "manual", ...init });
 
 // The login page and the files phones fetch when installing the app load without signing in.
@@ -45,4 +46,14 @@ assert.equal((await post("/api/login", { username: "eric", password: "x" }, "htt
 const wrong = await post("/api/login", { username: "nobody-here", password: "not a real password" });
 assert.equal(wrong.status, 400);
 assert.equal(wrong.headers.get("set-cookie"), null);
+// The old address sends pages to the new one, but keeps the Windows app's API and old service workers.
+for (const [path, to] of [["/", `${SITE}/`], ["/login", `${SITE}/login`], ["/start?habit=Read", `${SITE}/start?habit=Read`]]) {
+  const res = await fetch(OLD + path, { redirect: "manual" });
+  assert.deepEqual([res.status, res.headers.get("location")], [301, to], `old ${path}`);
+}
+const www = await fetch("https://www.askesisapp.org/privacy", { redirect: "manual" });
+assert.deepEqual([www.status, www.headers.get("location")], [301, `${SITE}/privacy`], "www goes to the bare address");
+assert.equal((await fetch(`${OLD}/api/device/notifications`)).status, 401, "old address still answers Windows apps");
+assert.equal((await fetch(`${OLD}/sw.js`, { redirect: "manual" })).status, 200, "old service workers can still update");
+assert.equal((await fetch(`${OLD}/api/state`, { redirect: "manual" })).status, 401, "old tabs are sent to sign in");
 console.log("live site verified");

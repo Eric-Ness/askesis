@@ -637,7 +637,7 @@ function installTip() {
   if (mac && browser === "Safari") {
     return "Make Askesis its own app: in Safari's menu bar choose File, then Add to Dock. Open it from the Dock and turn on notifications there. They then arrive even when Safari is closed.";
   }
-  if (mac) return "Tip: open akesisapp.com in Safari and choose File, then Add to Dock. Askesis becomes its own app, and its notifications arrive even when no browser is open.";
+  if (mac) return "Tip: open askesisapp.org in Safari and choose File, then Add to Dock. Askesis becomes its own app, and its notifications arrive even when no browser is open.";
   if (linux && (browser === "Chrome" || browser === "Edge")) {
     return `Make Askesis its own app: click the install icon at the right of the address bar, or open ${browser}'s menu and choose Install. Notifications arrive while ${browser} is running.`;
   }
@@ -672,7 +672,8 @@ async function renderNotify() {
   const rows = [
     ...account.push.map((p) => ({
       label: `${p.label || "Browser"}${subscription?.endpoint === p.endpoint ? " (this device)" : ""}`,
-      detail: `Notifications since ${new Date(p.created).toLocaleDateString()}`,
+      detail: p.origin ? `Notifications since ${new Date(p.created).toLocaleDateString()}`
+        : "Set up at the old address, akesisapp.com. Open askesisapp.org on that device and turn notifications on there; this entry then goes away.",
       remove: () => request("/api/push/remove", { id: p.id }),
     })),
     ...account.devices.map((d) => ({

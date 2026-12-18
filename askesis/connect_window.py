@@ -5,7 +5,7 @@ import webbrowser
 
 from . import cloud
 
-DEFAULT_URL = "https://akesisapp.com"
+DEFAULT_URL = "https://askesisapp.org"
 
 
 def try_connect(url, key, fetch=None, save=None):
@@ -57,13 +57,13 @@ def ask(message=None, url=DEFAULT_URL, icon=None):
     if message:
         ttk.Label(frame, text=message, wraplength=wrap, foreground="#a33").grid(sticky="w", pady=(8, 0))
     steps = (
-        "1. Open akesisapp.com and sign in.\n"
+        "1. Open askesisapp.org and sign in.\n"
         "2. Open Notifications.\n"
         "3. Click “Connect a Windows PC” and copy the key it shows.\n"
         "4. Paste the key below and click Connect."
     )
     ttk.Label(frame, text=steps, wraplength=wrap, justify="left").grid(sticky="w", pady=(10, 6))
-    ttk.Button(frame, text="Open akesisapp.com", command=lambda: webbrowser.open(url)).grid(sticky="w")
+    ttk.Button(frame, text="Open askesisapp.org", command=lambda: webbrowser.open(url)).grid(sticky="w")
 
     ttk.Label(frame, text="Device key").grid(sticky="w", pady=(14, 2))
     key_var = tk.StringVar()

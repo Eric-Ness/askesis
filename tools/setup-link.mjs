@@ -31,4 +31,4 @@ if (run.status !== 0) {
   console.error(`Couldn't make the link.\n${run.stderr || run.stdout}`);
   process.exit(1);
 }
-console.log(`${option("--origin") ?? (args.includes("--local") ? "http://127.0.0.1:8787" : "https://akesisapp.com")}/login#${code}`);
+console.log(`${option("--origin") ?? (args.includes("--local") ? "http://127.0.0.1:8787" : "https://askesisapp.org")}/login#${code}`);

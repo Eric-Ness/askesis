@@ -2,7 +2,7 @@
 
 Askesis is the Stoics' word for daily practice. This app is a habit tracker that also tells you when it's time to start.
 
-Anyone can sign up at https://akesisapp.com, which shows a home page with screenshots to visitors who aren't signed in. Each person has their own account with their own habits, history and daily focus block. Every day at the block's start time, Askesis nudges you through the habits in it, one after another. Each nudge has a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
+Anyone can sign up at https://askesisapp.org, which shows a home page with screenshots to visitors who aren't signed in. Each person has their own account with their own habits, history and daily focus block. Every day at the block's start time, Askesis nudges you through the habits in it, one after another. Each nudge has a **Start** button. Clicking it starts a timer, and when the timer ends the habit is checked off and the next one is offered. If you ignore a nudge, it reminds you twice more, 15 minutes apart, then stays quiet. A habit you've already checked off is never nudged.
 
 The menu on the left (across the top on a phone) has a page for each part:
 
@@ -11,6 +11,14 @@ The menu on the left (across the top on a phone) has a page for each part:
 - **Habits**, **Daily block**, **Notifications**, **Account** (password, recovery code, deleting the account) and, for the admin, **People**.
 
 Starting a timer opens **Focus mode**: the habit, a countdown ring and the block's steps, with everything else out of the way. **Back to tracker** (or Escape) closes it, and the timer stays in the page header, where it can be paused, resumed or reopened.
+
+
+## The move from akesisapp.com
+
+Askesis started at akesisapp.com, a misspelling, and moved to https://askesisapp.org in December 2026. The old address now sends every page to the same page at the new one, so links and bookmarks keep working, but people sign in again there. A few things stay at the old address so nothing installed breaks (`cloud/src/move.js`):
+
+- **Windows apps** keep using the address they were connected with.
+- **Phones and browsers** with notifications turned on at the old address keep getting them, because the service worker there is still served. Tapping one opens askesisapp.org. On iPhone and iPad, remove the old home screen icon, add Askesis again from askesisapp.org and turn on notifications there. Once a device turns them on at the new address, its old entry is removed so nudges don't arrive twice.
 
 ## Signing up
 
@@ -24,7 +32,7 @@ The home page is `web/home.html`, the privacy note `web/privacy.html`. The scree
 
 Everyone signs in with a username and password. Besides open sign-up, the admin can add people directly.
 
-As the admin, open **People** in the menu, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://akesisapp.com with the username and password, and stay signed in for 60 days on each device.
+As the admin, open **People** in the menu, type a username and click **Add person**. Askesis shows a setup link. Send it to them privately: it works once, for 3 days, and whoever opens it chooses that account's password. After that they sign in at https://askesisapp.org with the username and password, and stay signed in for 60 days on each device.
 
 New accounts start with five habits (Read, Exercise, Meditate, Journal, Walk) and an empty daily block, so there are no nudges until they choose some. Each person changes their own habits under **Habits** and their block under **Daily block**.
 
@@ -46,18 +54,18 @@ Nudges reach you two ways. Turn on whichever suit your devices; you can use seve
 
 **iPhone or iPad** (iOS 16.4 or later). Notifications only work from the home screen app:
 
-1. Open https://akesisapp.com in Safari and sign in.
+1. Open https://askesisapp.org in Safari and sign in.
 2. Tap the Share button, then **Add to Home Screen**.
 3. Open Askesis from the home screen, sign in again if asked, and open **Notifications**.
 4. Tap **Turn on notifications** and allow them.
 
-**Android phone.** Open https://akesisapp.com in Chrome, open **Notifications** and tap **Turn on notifications**. Adding it to the home screen (menu, then **Add to Home screen**) is optional.
+**Android phone.** Open https://askesisapp.org in Chrome, open **Notifications** and tap **Turn on notifications**. Adding it to the home screen (menu, then **Add to Home screen**) is optional.
 
-**Mac.** Askesis works best as its own app. In Safari (macOS Sonoma or newer), open https://akesisapp.com, sign in and choose **File > Add to Dock**. Open Askesis from the Dock, sign in again if asked, open **Notifications** and click **Turn on notifications**. Its notifications arrive even when Safari is closed. If macOS asks, allow notifications for Askesis in System Settings > Notifications.
+**Mac.** Askesis works best as its own app. In Safari (macOS Sonoma or newer), open https://askesisapp.org, sign in and choose **File > Add to Dock**. Open Askesis from the Dock, sign in again if asked, open **Notifications** and click **Turn on notifications**. Its notifications arrive even when Safari is closed. If macOS asks, allow notifications for Askesis in System Settings > Notifications.
 
-**Linux.** In Chrome or Edge, open https://akesisapp.com and install it with the install icon at the right of the address bar (or the browser menu, then **Install**). Then open **Notifications** and click **Turn on notifications**. They arrive while the browser is running.
+**Linux.** In Chrome or Edge, open https://askesisapp.org and install it with the install icon at the right of the address bar (or the browser menu, then **Install**). Then open **Notifications** and click **Turn on notifications**. They arrive while the browser is running.
 
-**Any browser.** Open https://akesisapp.com in Chrome, Edge, Firefox or Safari, open **Notifications** and click **Turn on notifications**. They arrive while the browser is running, even with no Askesis tab open. On a Mac, also allow notifications for the browser in System Settings > Notifications.
+**Any browser.** Open https://askesisapp.org in Chrome, Edge, Firefox or Safari, open **Notifications** and click **Turn on notifications**. They arrive while the browser is running, even with no Askesis tab open. On a Mac, also allow notifications for the browser in System Settings > Notifications.
 
 **Windows app.** The tray app plays a loud chime with each nudge and works with no browser open.
 
@@ -135,7 +143,7 @@ Copy-Item dist\Askesis.exe web\public\download\Askesis.exe
 
 The build fails if the exe reaches 25 MiB, Cloudflare's limit for one file.
 
-Sign-up stays closed until Turnstile is set up. In the Cloudflare dashboard, open **Turnstile**, add a widget for `akesisapp.com` (Managed mode), put its site key in `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, and store its secret key with `npx wrangler secret put TURNSTILE_SECRET`.
+Sign-up stays closed until Turnstile is set up. In the Cloudflare dashboard, open **Turnstile**, add a widget for `askesisapp.org` (Managed mode), put its site key in `TURNSTILE_SITE_KEY` in `wrangler.jsonc`, and store its secret key with `npx wrangler secret put TURNSTILE_SECRET`.
 
 Web push needs a key pair. `node ../tools/make_vapid_keys.mjs` makes one, stores the private half as the `VAPID_PRIVATE_KEY` secret without printing it, and prints the public half for `VAPID_PUBLIC_KEY` in `wrangler.jsonc`. A new pair turns off notifications on every device until they're turned on again.
 

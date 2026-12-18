@@ -7,7 +7,7 @@ from . import cloud
 def main():
     print("Connect the Askesis Windows app on this PC to your account.")
     print("Make a key on the Askesis page: open Notifications, then Connect a Windows PC.\n")
-    url = input("Address [https://akesisapp.com]: ").strip() or "https://akesisapp.com"
+    url = input("Address [https://askesisapp.org]: ").strip() or "https://askesisapp.org"
     key = getpass("Device key (hidden as you paste): ").strip()
     if not key:
         print("No key entered. Nothing was saved.")

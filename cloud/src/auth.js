@@ -108,7 +108,7 @@ export async function setUp(request, env, body, onFirst) {
 // ---------- Open sign-up, recovery codes and account changes ----------
 
 export const USERNAME = /^[a-z0-9][a-z0-9._-]{1,29}$/;
-const RESERVED = new Set(["admin", "administrator", "askesis", "akesisapp", "root", "support", "help", "system", "owner", "moderator"]);
+const RESERVED = new Set(["admin", "administrator", "askesis", "askesisapp", "akesisapp", "root", "support", "help", "system", "owner", "moderator"]);
 const ipOf = (request) => request.headers.get("CF-Connecting-IP") ?? "local";
 
 function newPassword(password) {

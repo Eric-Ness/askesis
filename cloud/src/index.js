@@ -16,6 +16,7 @@ import {
   CLEAR, Problem, USERNAME, changePassword, confirmPassword, newRecoveryCode, recover, setUp, setupLink, signIn, signOut, signUp, whoIs,
 } from "./auth.js";
 import { b64urlEncode, notificationFor, sendPush } from "./push.js";
+import { deviceKind, oldAddress } from "./move.js";
 
 // Tray notifications older than this are dropped rather than shown late.
 const OUTBOX_MAX_AGE_MINUTES = 10;
@@ -163,7 +164,7 @@ function view(data, now, me) {
 async function accountView(env, me) {
   const [devices, push] = await Promise.all([
     env.DB.prepare("SELECT id, name, created, last_seen FROM devices WHERE email = ? ORDER BY id").bind(me.email).all(),
-    env.DB.prepare("SELECT id, label, created, endpoint FROM push_subscriptions WHERE email = ? ORDER BY id").bind(me.email).all(),
+    env.DB.prepare("SELECT id, label, created, endpoint, origin FROM push_subscriptions WHERE email = ? ORDER BY id").bind(me.email).all(),
   ]);
   return {
     ...me,
@@ -276,9 +277,13 @@ async function handleApi(request, env, url, me, ctx) {
     if (count >= MAX_PUSH_SUBSCRIPTIONS) return json({ error: `You can turn on notifications on up to ${MAX_PUSH_SUBSCRIPTIONS} devices.` }, 400);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : null;
     // One row per browser; signing in as someone else on the same browser moves it to them.
-    await env.DB.prepare(`INSERT INTO push_subscriptions (email, endpoint, p256dh, auth, label, created) VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET email = excluded.email, p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label`)
-      .bind(me.email, endpoint, keys.p256dh, keys.auth, label, nowIso()).run();
+    await env.DB.prepare(`INSERT INTO push_subscriptions (email, endpoint, p256dh, auth, label, created, origin) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(endpoint) DO UPDATE SET email = excluded.email, p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label, origin = excluded.origin`)
+      .bind(me.email, endpoint, keys.p256dh, keys.auth, label, nowIso(), url.origin).run();
+    // The same kind of device still subscribed at the old address would get every nudge twice.
+    const { results: old } = await env.DB.prepare("SELECT id, label FROM push_subscriptions WHERE email = ? AND origin IS NULL").bind(me.email).all();
+    const retire = old.filter((sub) => deviceKind(sub.label) && deviceKind(sub.label) === deviceKind(label));
+    if (retire.length) await env.DB.batch(retire.map((sub) => env.DB.prepare("DELETE FROM push_subscriptions WHERE id = ?").bind(sub.id)));
     return json({ account: await accountView(env, me) });
   }
   if (url.pathname === "/api/push/remove") {
@@ -351,6 +356,17 @@ async function handleLogin(request, env, url) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+
+    // The old address, and www., keep only what installed copies need; everything else moves.
+    const appHost = new URL(env.APP_ORIGIN).hostname;
+    const old = (env.OLD_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+    if (old.includes(url.hostname) || url.hostname === `www.${appHost}`) {
+      const route = oldAddress(url, env.APP_ORIGIN);
+      if (route === "device") return handleDevice(request, env, url);
+      if (route === "asset") return env.ASSETS.fetch(request);
+      if (route === "signed-out") return json({ error: "Askesis has moved to askesisapp.org. Please sign in there." }, 401);
+      return new Response(null, { status: 301, headers: { Location: route, "Cache-Control": "no-store" } });
+    }
 
     if (url.pathname.startsWith("/api/device/")) return handleDevice(request, env, url);
     if (!env.PEPPER) return new Response("Askesis isn't set up yet.", { status: 503 });

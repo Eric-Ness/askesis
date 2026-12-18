@@ -5,7 +5,13 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "akesisapp.com", "custom_domain": true }],
+  // askesisapp.org is the address. akesisapp.com was the first (misspelled) one; it sends people on, but
+  // keeps serving Windows apps and old service workers (see src/move.js).
+  "routes": [
+    { "pattern": "askesisapp.org", "custom_domain": true },
+    { "pattern": "www.askesisapp.org", "custom_domain": true },
+    { "pattern": "akesisapp.com", "custom_domain": true }
+  ],
   // The page is shared with the local version. Every request goes through the
   // Worker first so the sign-in check covers the page too.
   "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": true },
@@ -25,10 +31,12 @@
     // - ADMIN_EMAILS, the account keys that can add and remove people, comma-separated. It's a secret only to
     //   keep the admin's address out of this public file.
     // Used in notification links.
-    "APP_ORIGIN": "https://akesisapp.com",
+    "APP_ORIGIN": "https://askesisapp.org",
+    // Old addresses that send visitors to APP_ORIGIN.
+    "OLD_HOSTS": "akesisapp.com",
     // Web push. The private half is the VAPID_PRIVATE_KEY secret; tools/make_vapid_keys.mjs makes a new pair.
     "VAPID_PUBLIC_KEY": "BKNRjGf9bv69KEU6y36BuwW7mY1PYUACYlA_EXxPRgTFMmrc0UmswRxqj_hbxVTk22qGjdicJEVknW0fmDrow18",
-    "VAPID_SUBJECT": "https://akesisapp.com",
+    "VAPID_SUBJECT": "https://askesisapp.org",
     // Cloudflare Turnstile, the robot check on the sign-up form. The site key is public; its secret is the
     // TURNSTILE_SECRET secret. Sign-up stays closed until both are set.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGxpcNmKxsamFuyF"
