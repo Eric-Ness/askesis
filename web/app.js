@@ -138,7 +138,7 @@ function renderChecklist(now) {
     const done = today.done.includes(item.habit);
     const skipped = !done && today.skipped.includes(item.habit);
     const running = state.timer?.habit === item.habit;
-    const when = done ? "Done" : skipped ? "Skipped today" : running ? (state.timer.paused ? "Paused" : "Timer running") : `${clockText(from)} to ${clockText(at)}`;
+    const when = done ? "Done" : running ? (state.timer.paused ? "Paused" : "Timer running") : skipped ? "Skipped today" : `${clockText(from)} to ${clockText(at)}`;
     return el("li", { class: "check-row" },
       el("button", { type: "button", class: "tick-button", "aria-pressed": String(done), "aria-label": `${item.habit}: ${done ? "done" : "not done"}`, onclick: toggle(item.habit) }, mark(done)),
       el("div", { class: "check-text" }, el("strong", {}, item.habit), el("span", { class: "hint" }, when)),
@@ -399,9 +399,10 @@ function renderGrid(now) {
   $("grid").replaceChildren(el("thead", {}, head), el("tbody", {}, ...rows));
 }
 
-function renderSettings() {
+// `saved` refills the form even while the Save button has the focus, so a later refresh has no reason to.
+function renderSettings(saved = false) {
   const form = $("settings-form");
-  if (form.contains(document.activeElement) || form.dataset.filled) return;
+  if (!saved && (form.contains(document.activeElement) || form.dataset.filled)) return;
   const s = state.settings;
   form.block_start.value = s.block_start;
   form.nudge_until.value = s.nudge_until;
@@ -522,8 +523,7 @@ $("settings-form").addEventListener("submit", async (event) => {
     block_days: [...form.querySelectorAll('input[name="day"]:checked')].map((c) => Number(c.value)),
     block: draftBlock.map(({ habit, minutes }) => ({ habit, minutes })),
   });
-  delete form.dataset.filled;
-  renderSettings();
+  renderSettings(true);
   $("saved").hidden = false;
   setTimeout(() => { $("saved").hidden = true; }, 2000);
 });
@@ -570,7 +570,10 @@ async function editHabits(action, body, refocus) {
   // The block editor lists habits too, so refill it.
   delete $("settings-form").dataset.filled;
   renderSettings();
-  if (refocus) document.querySelector(refocus)?.focus();
+  if (!refocus) return;
+  // At the top or bottom of the list that arrow is off, so use the row's other one.
+  const target = document.querySelector(refocus);
+  (target?.disabled ? target.parentElement.querySelector("button:not(:disabled)") : target)?.focus();
 }
 
 $("add-habit-form").addEventListener("submit", async (event) => {

@@ -25,6 +25,12 @@ def make_server(store, port):
             self.send_error(403)
             return False
 
+        def _from_our_page(self):
+            # Any website can send a plain request to this address, so changes must come from our own page.
+            origin = self.headers.get("Origin")
+            return (origin is None or origin.removeprefix("http://") in allowed_hosts) \
+                and self.headers.get("Content-Type", "").startswith("application/json")
+
         def _json(self, payload, status=200):
             body = json.dumps(payload).encode()
             self.send_response(status)
@@ -100,9 +106,14 @@ def make_server(store, port):
             if not self._host_ok():
                 return
             length = int(self.headers.get("Content-Length") or 0)
+            if not self._from_our_page():
+                self.rfile.read(min(length, 65536))
+                return self._json({"error": "not allowed"}, 403)
             try:
                 payload = json.loads(self.rfile.read(length) or b"{}")
             except json.JSONDecodeError:
+                return self._json({"error": "bad json"}, 400)
+            if not isinstance(payload, dict):
                 return self._json({"error": "bad json"}, 400)
             habit = payload.get("habit")
             now = datetime.now()

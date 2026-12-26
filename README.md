@@ -156,6 +156,8 @@ The Worker refuses everything except the Windows app until the `PEPPER` secret i
 cd cloud; node --test
 ```
 
+The website's tests run the real Worker on an in-memory database, and the real pages against it (`cloud/testing/`). The Windows app's tests replace the key, registry, sounds and pop-ups with stand-ins, so they're safe on a PC that uses Askesis.
+
 `tools/gates/` has the larger checks: the push encryption against Node's own crypto, the database migration, and a run of the Worker on this PC as three different people (`check-multiuser-e2e.mjs`).
 
 To try the Worker on this PC, run `npx wrangler dev --test-scheduled` in `cloud/` with `PEPPER=` followed by anything in `cloud/.dev.vars` (plus Cloudflare's always-pass Turnstile test keys, `TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`, to try sign-up, and `ADMIN_EMAILS=admin@example.com`), and make a setup link with `node ../tools/setup-link.mjs eric --account admin@example.com --local`. That file is git-ignored and never deployed.

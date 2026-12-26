@@ -215,5 +215,39 @@ class HabitEditingTests(unittest.TestCase):
         self.assertEqual(cleaned["block"], [{"habit": "Read", "minutes": 20}])
 
 
+class LimitTests(unittest.TestCase):
+    def setUp(self):
+        self.data = core.new_data()
+
+    def test_only_so_many_habits(self):
+        while len(self.data["habits"]) < core.MAX_HABITS:
+            core.add_habit(self.data, f"Habit {len(self.data['habits'])}")
+        self.assertRaises(core.HabitError, core.add_habit, self.data, "One too many")
+
+    def test_unknown_habits(self):
+        self.assertRaises(core.HabitError, core.rename_habit, self.data, "Nope", "Yes")
+        self.assertRaises(core.HabitError, core.remove_habit, self.data, "Nope")
+        before = list(self.data["habits"])
+        core.move_habit(self.data, "Nope", 1)
+        self.assertEqual(core.rename_habit(self.data, "Work", " Work "), "Work")
+        self.assertEqual(self.data["habits"], before)
+
+    def test_removing_the_habit_being_timed_stops_the_timer(self):
+        core.start_timer(self.data, "Work", at("10:30"))
+        core.remove_habit(self.data, "Work")
+        self.assertIsNone(self.data["timer"])
+
+    def test_ticking_undoes_a_skip_and_ticking_again_unticks(self):
+        core.skip(self.data, "Work", at("10:30"))
+        self.assertTrue(core.toggle(self.data, "2026-11-30", "Work"))
+        self.assertEqual(core.day_state(self.data, "2026-11-30")["skipped"], [])
+        self.assertFalse(core.toggle(self.data, "2026-11-30", "Work"))
+        self.assertEqual(core.day_state(self.data, "2026-11-30")["done"], [])
+
+    def test_a_time_that_is_not_a_time(self):
+        settings = core.clean_settings(self.data["settings"], {"block_start": "soon", "nudge_until": "9:05"}, self.data["habits"])
+        self.assertEqual((settings["block_start"], settings["nudge_until"]), ("10:30", "09:05"))
+
+
 if __name__ == "__main__":
     unittest.main()
